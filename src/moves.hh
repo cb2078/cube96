@@ -4,11 +4,10 @@
 
 #define NUM_FACE_TURNS 18
 
-#define FOREACH_MOVE(prev)                                                     \
+#define FOREACH_MOVE(prev, ...)                                                \
     for (move_t m = 0; m < 18; ++m)                                            \
-        if (prev != EMPTY_MOVE && prune_move(prev, m))                         \
-            ;                                                                  \
-        else
+        if (prev == EMPTY_MOVE || !prune_move(prev, m))                        \
+            __VA_ARGS__;
 
 enum move_type {
     FACE_TURN,

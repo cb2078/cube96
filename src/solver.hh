@@ -21,33 +21,22 @@ private:
 public:
     SearchQueue(Cube c)
     {
-        struct SearchNode {
-            Cube cube;
-            int move, depth;
-        };
-        SearchNode stack[256];
-        SearchNode *top = stack;
         int count = 0;
         unsigned path = 0;
-        auto push = [&](Cube c, int move, int depth) -> void {
-            if (depth <= SearchQueue::depth)
-                *top++ = SearchNode { c, move, depth };
-        };
-        push(c, EMPTY_MOVE, 0);
-        while (top > stack) {
-            SearchNode cur = *--top;
-            if (cur.depth) {
-                int shift = 8 * (cur.depth - 1);
-                unsigned mask = ~(0xffu << shift);
-                path = path & mask | cur.move << shift;
-                if (cur.depth == SearchQueue::depth) {
-                    entries[count++] = { cur.cube, path };
-                    continue;
-                }
+        // `dfs` records the cube once four moves have been applied, writing the
+        // path on the way down as `search` does with its `moves` array.
+        auto dfs = [&](this auto &&self, Cube c, int move, int depth) -> void {
+            if (depth == SearchQueue::depth) {
+                entries[count++] = { c, path };
+                return;
             }
-            FOREACH_MOVE(cur.move)
-            push(cur.cube.move(m), m, cur.depth + 1);
-        }
+            int shift = 8 * depth;
+            FOREACH_MOVE(move, {
+                path = path & ~(0xffu << shift) | (unsigned)m << shift;
+                self(c.move(m), m, depth + 1);
+            });
+        };
+        dfs(c, EMPTY_MOVE, 0);
     }
 
     const QueueNode &operator[](int i) const
@@ -60,36 +49,29 @@ template <CSymCompCoord Coord>
 class Solver {
     PruneTable<Coord> prune_table;
 
-    struct SearchNode {
-        Cube cube, inverse;
-        int move, depth;
-    };
-
-    int search(Cube c, move_t *moves, int move, int start_depth, int max_depth,
-            SearchNode *stack)
+    int search(move_t *moves, Cube c, int move, int depth, int max_depth)
     {
-        int min = 20;
-        SearchNode *top = stack;
-        auto push = [&](Cube c, Cube d, int move, int depth) -> void {
-            int f = std::max(prune_table.get(c), prune_table.get(d)) + depth;
-            if (f > max_depth)
-                min = std::min(min, f);
-            else
-                *top++ = SearchNode { c, d, move, depth };
-        };
-        push(c, ~c, move, start_depth);
-        while (top > stack) {
-            SearchNode cur = *--top;
-            if (cur.depth - start_depth > 0)
-                moves[cur.depth - 1] = cur.move;
-            if (cur.cube == Cube())
+        auto dfs = [&](this auto &&self, Cube c, Cube d, int move,
+                           int depth) -> int {
+            if (c == Cube())
                 return 0;
-            if (cur.depth == max_depth)
-                continue;
-            FOREACH_MOVE(cur.move)
-            push(cur.cube.move(m), cur.inverse.pre_move(m), m, cur.depth + 1);
-        }
-        return min - max_depth;
+            int h = std::max(prune_table.get(c), prune_table.get(d));
+            if (!h)
+                h++;
+            int f = h + depth;
+            if (f > max_depth)
+                return f - max_depth;
+            int min = 20;
+            FOREACH_MOVE(move, {
+                moves[depth] = m;
+                int t = self(c.move(m), d.pre_move(m), m, depth + 1);
+                if (!t)
+                    return 0;
+                min = std::min(min, t);
+            });
+            return min;
+        };
+        return dfs(c, ~c, move, depth);
     }
 
 public:
@@ -104,9 +86,8 @@ public:
     void solve(Cube c, move_t *moves, int &length)
     {
         length = 0;
-        SearchNode stack[256];
         while (length < SearchQueue::depth) {
-            int diff = search(c, moves, EMPTY_MOVE, 0, length, stack);
+            int diff = search(moves, c, EMPTY_MOVE, 0, length);
             if (!diff)
                 return;
             length += diff;
@@ -116,14 +97,13 @@ public:
             std::atomic<int> start = 0, done = 0;
             gpool->dispatch([&]() -> void {
                 move_t thread_moves[20];
-                SearchNode stack[256];
                 int i;
                 while (!done
                         && (i = std::atomic_fetch_add(&start, 1))
                                 < SearchQueue::length)
-                    if (!search(queue[i].cube, thread_moves,
+                    if (!search(thread_moves, queue[i].cube,
                                 queue[i].path >> (SearchQueue::depth - 1) * 8,
-                                SearchQueue::depth, length, stack)) {
+                                SearchQueue::depth, length)) {
                         // check if another thread got here
                         if (std::atomic_exchange(&done, 1) != 0)
                             break;
@@ -131,7 +111,7 @@ public:
                             moves[j] = queue[i].path >> 8 * j & 0xff;
                         memcpy(moves + SearchQueue::depth,
                                 thread_moves + SearchQueue::depth,
-                                sizeof(int) * length - SearchQueue::depth);
+                                sizeof(move_t) * (length - SearchQueue::depth));
                     }
             });
             if (done)

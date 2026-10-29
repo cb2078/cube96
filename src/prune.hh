@@ -5,6 +5,7 @@
 #include "data.hh"
 #include "main.hh"
 #include "map.hh"
+#include "moves.hh"
 #include "pool.hh"
 #include "table.hh"
 #include <mutex>
@@ -147,50 +148,43 @@ class PruneTable {
 #endif
         Map map(23, map_depth);
         move_t *moves = new move_t[map.capacity];
+        memset(moves, 0xff, sizeof(move_t) * map.capacity);
         fill_map(map, moves, map_depth);
         std::mutex mutexes[Coord::Sym::classes];
         std::atomic<int> start = 0;
         gpool->dispatch([&]() -> void {
-            struct SearchNode {
-                Cube cube;
-                int move, depth;
-            };
-            auto dfs = [&](Cube c, int move, int start_depth) -> void {
-                SearchNode stack[256];
-                SearchNode *top = stack;
-                auto push = [&](Cube c, int move, int depth) -> void {
-                    int eqv_class = Coord::Sym::get(c);
-                    mutexes[eqv_class].lock();
-                    for (int s = 0; s < NUM_SYMS; s++) {
-                        if (!Coord::Sym::is_self_sym(c, s))
-                            continue;
-                        set(c.sym(s), depth);
-                    }
-                    mutexes[eqv_class].unlock();
-                    if (depth >= map_depth && depth < this->base + 2
-                            && (map.get(Coord::get(c)) == map.val_mask
-                                    || depth <= map.get(Coord::get(c))))
-                        *top++ = SearchNode { c, move, depth };
-                };
-                ASSERT(!start_depth || move != EMPTY_MOVE);
-                if (move_side(move) > 0) {
-                    int s = 11;
-                    c = c.sym(s);
-                    move = sym_moves[s][move];
+            auto dfs = [&](this auto &&self, Cube c, int move,
+                               int depth) -> void {
+                // visit the position
+                int eqv_class = Coord::Sym::get(c);
+                mutexes[eqv_class].lock();
+                for (int s = 0; s < NUM_SYMS; s++) {
+                    if (!Coord::Sym::is_self_sym(c, s))
+                        continue;
+                    set(c.sym(s), depth);
                 }
-                push(c, move, start_depth);
-                while (top > stack) {
-                    SearchNode cur = *--top;
-                    FOREACH_MOVE(cur.move)
-                    push(cur.cube.move(m), m, cur.depth + 1);
-                }
+                mutexes[eqv_class].unlock();
+                // prune children
+                if (auto v = map.get(Coord::get(c)); depth < map_depth
+                        || depth >= this->base + 2
+                        || v != map.val_mask && depth > v)
+                    return;
+                // search children
+                FOREACH_MOVE(move, self(c.move(m), m, depth + 1));
             };
             for (int i = std::atomic_fetch_add(&start, 1); i < map.capacity;
                     i += gpool->length) {
                 if (map.val(i) != map.val_mask) {
                     Cube c;
                     Coord::set(c, map.key(i));
-                    dfs(c, moves[i], map.val(i));
+                    int move = moves[i], depth = map.val(i);
+                    ASSERT(depth == 0 || move != EMPTY_MOVE);
+                    if (move_side(move) > 0) {
+                        int s = 11;
+                        c = c.sym(s);
+                        move = sym_moves[s][move];
+                    }
+                    dfs(c, move, depth);
                 }
                 if (i % gpool->length == 0)
                     print_completion(i, map.capacity);
