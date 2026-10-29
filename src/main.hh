@@ -1,0 +1,73 @@
+#pragma once
+
+#include <assert.h>
+#include <immintrin.h>
+#include <limits.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <string>
+
+#include <atomic>
+#include <bit>
+#include <concepts>
+#include <functional>
+#include <semaphore>
+
+#define ASSERT(cond)                                                           \
+    (!(cond) ? fprintf(stderr, "%s:%d: Assertion '%s' failed.\n", __FILE__,    \
+                   __LINE__, #cond),                                           \
+        DEBUGBREAK(), exit(1) : void())
+#define ERROR(...) (fprintf(stderr, "cube: " __VA_ARGS__), exit(1))
+#define LENGTH(x) (long long)(sizeof(x) / sizeof(x[0]))
+#define LOG(...) (VERBOSE ? fprintf(stderr, __VA_ARGS__), void() : void())
+
+#ifdef _MSC_VER
+#define ALIGNED_ALLOC(ALIGN, SIZE) _aligned_malloc(SIZE, ALIGN)
+#define ALIGNED_FREE(PTR) _aligned_free(PTR)
+#else
+#define ALIGNED_ALLOC(ALIGN, SIZE) aligned_malloc(ALIGN, SIZE)
+#define ALIGNED_FREE(PTR) free(PTR)
+#endif
+
+#ifdef NDEBUG
+#define DEBUGBREAK() void()
+#else
+#ifdef _MSC_VER
+#define DEBUGBREAK() __debugbreak()
+#else
+#define DEBUGBREAK() __builtin_debugtrap()
+#endif
+#endif
+
+#ifdef NDEBUG
+static int VERBOSE = 0;
+#else
+static int VERBOSE = 1;
+#endif
+
+static int NO_INPUT = 0;
+
+static inline bool parity(auto *a, int n)
+{
+    int r = 0;
+    for (int j = 0; j < n; j++)
+        for (int i = 0; i < j; i++)
+            r ^= a[i] > a[j];
+    return r;
+};
+
+static inline void print_completion(
+    long long i, long long n, long long step = 10000)
+{
+    if (i % std::max(1ll, n / step) == 0)
+        fprintf(stderr, "\rcompletion=%.2f%%", 100.0 * i / n);
+}
+
+static inline void clear_stderr(void)
+{
+    fprintf(stderr, "\r");
+    for (int i = 0; i < 80; ++i)
+        fprintf(stderr, " ");
+    fprintf(stderr, "\r");
+}

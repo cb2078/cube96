@@ -1,0 +1,206 @@
+#pragma once
+
+// TODO only relevant includes?
+#include "cube.hh"
+#include "data.hh"
+#include "main.hh"
+#include <bit>
+#include <concepts>
+
+enum class CoordType {
+    RAW,
+    SYM,
+    SYM_COMP,
+};
+
+template <typename T>
+concept CCoord = requires(Cube c, long long r) {
+    { T::type } -> std::convertible_to<CoordType>;
+    { T::max } -> std::convertible_to<long long>;
+    { T::get(c) } -> std::convertible_to<long long>;
+    { T::set(c, r) } -> std::same_as<void>;
+};
+
+template <typename T>
+concept CRawCoord = CCoord<T> && T::type == CoordType::RAW;
+
+template <typename T>
+concept CSymCoord = CCoord<T> && T::type == CoordType::SYM;
+
+template <typename T>
+concept CSymCompCoord = CCoord<T> && T::type == CoordType::SYM_COMP;
+
+template <long long _max, auto _get, auto _set>
+struct RawCoord {
+    static constexpr auto type = CoordType::RAW;
+    static constexpr auto max = _max;
+
+    static long long get(const Cube c)
+    {
+        return (c.*_get)();
+    }
+
+    static void set(Cube &c, long long r)
+    {
+        (c.*_set)(r);
+    }
+};
+
+template <CRawCoord... Coords>
+struct CompCoord;
+
+template <CRawCoord Raw>
+struct CompCoord<Raw> : Raw { };
+
+template <CRawCoord Head, CRawCoord... Tails>
+struct CompCoord<Head, Tails...> {
+    using Tail = CompCoord<Tails...>;
+    static constexpr auto type = CoordType::RAW;
+    static constexpr auto max = Head::max * Tail::max;
+
+    static long long get(Cube c)
+    {
+        return Tail::get(c) * Head::max + Head::get(c);
+    }
+
+    static void set(Cube &c, long long r)
+    {
+        Tail::set(c, r / Head::max);
+        Head::set(c, r % Head::max);
+    }
+};
+
+template <const char *name, int _classes, CRawCoord _Raw>
+struct SymCoord {
+    using Raw = _Raw;
+
+    static constexpr auto type = CoordType::SYM;
+    static constexpr auto max = _classes;
+
+    static long long get(Cube c)
+    {
+        return info[Raw::get(c)].eqv_class;
+    }
+
+    static void set(Cube &c, long long r)
+    {
+        Raw::set(c, to_rep[r]);
+    }
+
+    static constexpr auto classes = _classes;
+    static inline struct SymInfo {
+        using T = unsigned;
+        static constexpr int width = std::bit_width((unsigned)NUM_SYMS);
+        T eqv_class : sizeof(T) * 8 - width;
+        T sym : width;
+    } *info = nullptr;
+    static_assert(sizeof(*info) == sizeof(unsigned));
+    static inline int *to_rep = nullptr;
+    static inline long long *self_syms = nullptr;
+
+    static bool is_self_sym(Cube c, int s)
+    {
+        return self_syms[Raw::get(c)] >> s & 1;
+    }
+
+    static void init()
+    {
+        static bool initialised = 0;
+        if (initialised)
+            return;
+        initialised = 1;
+        FILE *fp;
+        char filename[256];
+        sprintf(filename, "data/%s.sym.bin", name);
+        info = (decltype(info))malloc(sizeof(*info) * Raw::max);
+        to_rep = (int *)malloc(sizeof(int) * classes);
+        self_syms = (long long *)malloc(sizeof(long long) * Raw::max);
+        if (!NO_INPUT && (fp = fopen(filename, "rb"))) {
+            fread(info, sizeof(*info), Raw::max, fp);
+            fread(to_rep, sizeof(int), classes, fp);
+            fread(self_syms, sizeof(long long), Raw::max, fp);
+            LOG("read '%s'\n", filename);
+        } else if ((fp = fopen(filename, "wb"))) {
+            fill_sym_table();
+            fwrite(info, sizeof(*info), Raw::max, fp);
+            fwrite(to_rep, sizeof(int), classes, fp);
+            fwrite(self_syms, sizeof(long long), Raw::max, fp);
+            LOG("wrote '%s'\n", filename);
+        } else
+            ERROR("couldn't write '%s'\n", filename);
+        fclose(fp);
+    }
+
+private:
+    static void fill_sym_table()
+    {
+        for (long long i = 0; i < Raw::max; i++) {
+            Cube c;
+            Raw::set(c, i);
+            for (int s = 0; s < NUM_SYMS; s++) {
+                long long k = Raw::get(c.sym(s));
+                self_syms[i] |= (long long)(i == k) << s % NUM_SYMS;
+            }
+            print_completion(i, Raw::max);
+        }
+        clear_stderr();
+        int eqv_class = 0;
+        memset(info, 0xff, sizeof(*info) * Raw::max);
+        for (long long i = 0; i < Raw::max; i++) {
+            if (std::bit_cast<unsigned>(info[i]) != static_cast<unsigned>(-1))
+                continue;
+            Cube c;
+            Raw::set(c, i);
+            for (int s = 0; s < NUM_SYMS; s++) {
+                int k = Raw::get(c.sym(s));
+                if (s != 0 && k == i)
+                    continue;
+                info[k].eqv_class = eqv_class;
+                info[k].sym = inv_sym[s];
+            }
+            to_rep[eqv_class++] = i;
+            print_completion(i, Raw::max);
+        }
+        clear_stderr();
+        LOG("%s classes=%d\n", name, eqv_class);
+        ASSERT(eqv_class = classes);
+    }
+};
+
+template <CSymCoord _Sym, CRawCoord _Raw>
+struct SymCompCoord {
+    using Raw = _Raw;
+    using Sym = _Sym;
+
+    static constexpr auto type = CoordType::SYM_COMP;
+    static constexpr auto max = Sym::classes * Raw::max;
+
+    static long long get(Cube c)
+    {
+        long long r = Sym::Raw::get(c);
+        c = c.sym(Sym::info[r].sym);
+        r = Sym::info[r].eqv_class;
+        return r * Raw::max + Raw::get(c);
+    }
+
+    static void set(Cube &c, long long r)
+    {
+        Sym::set(c, r / Raw::max);
+        Raw::set(c, r % Raw::max);
+    }
+};
+
+///////////////////////////////////////////////////////////////////////////////
+
+using Co = RawCoord<pow3[NUM_CORNERS - 1], &Cube::get_co, &Cube::set_co>;
+using Eo = RawCoord<pow2[NUM_EDGES - 1], &Cube::get_eo, &Cube::set_eo>;
+using Csep = RawCoord<choose[8][4], &Cube::get_csep, &Cube::set_csep>;
+using Esep = RawCoord<choose[12][4] * choose[8][4], &Cube::get_esep,
+        &Cube::set_esep>;
+using CP = RawCoord<fact[NUM_CORNERS - 1], &Cube::get_cp, &Cube::set_cp>;
+using EP = RawCoord<fact[NUM_EDGES - 1], &Cube::get_ep, &Cube::set_ep>;
+
+const char co_csep_str[] = "co_csep";
+using CoCsepSym = SymCoord<co_csep_str, 3393, CompCoord<Co, Csep>>;
+using H48H0 = SymCompCoord<CoCsepSym, Esep>;
+using H48H11 = SymCompCoord<CoCsepSym, CompCoord<Eo, Esep>>;

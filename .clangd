@@ -1,0 +1,4 @@
+CompileFlags:
+  CompilationDatabase: "build/debug"
+  Add:
+    - -Wno-shift-op-parentheses

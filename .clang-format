@@ -1,0 +1,11 @@
+BasedOnStyle: WebKit
+AccessModifierOffset: -4
+AllowShortFunctionsOnASingleLine: None
+AllowShortLambdasOnASingleLine: None
+BreakConstructorInitializers: AfterColon
+BreakStringLiterals: false
+BreakTemplateDeclarations: "Yes"
+ColumnLimit: 80
+ContinuationIndentWidth: 8
+IndentCaseLabels: true
+PointerAlignment: Right
