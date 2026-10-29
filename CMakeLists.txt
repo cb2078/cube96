@@ -20,7 +20,8 @@ if(MSVC)
     /wd4554 # check operator precedence for possible error
   )
 else()
-  add_compile_options(-Wall -Wextra -Werror -Wpedantic
+  add_compile_options(
+    -Wall -Wextra -Werror -Wpedantic
     -Wno-shift-op-parentheses
   )
 endif()

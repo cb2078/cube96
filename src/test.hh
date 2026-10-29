@@ -149,7 +149,7 @@ static move_t solutions[][9] = {
 };
 // clang-format on
 
-static void test(const char *name, bool (*f)())
+static void test(const char *name, const std::function<bool()> &&f)
 {
     fprintf(stderr, "running test '%s'\n", name);
     if (!f()) {
@@ -175,7 +175,8 @@ static void test_coord(const char *name)
     });
 }
 
-static void run_tests(void)
+template <CSymCompCoord T>
+static void run_tests(Solver<T> &solver)
 {
     test("moves", []() -> bool {
         ASSERT(LENGTH(scrambles) == LENGTH(solutions));
@@ -224,8 +225,7 @@ static void run_tests(void)
     test_coord<CP>("cp");
     test_coord<EP>("ep");
 
-    test("solver", []() -> bool {
-        Solver<H48H11> solver(1);
+    test("solver", [&solver]() -> bool {
         for (int i = 0; i < LENGTH(scrambles); ++i) {
             move_t moves[256];
             int length;

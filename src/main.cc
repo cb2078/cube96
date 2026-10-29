@@ -16,7 +16,7 @@
 // #include "test.hh"
 // #include "test.cc"
 
-#include <time.h>
+#include <chrono>
 
 // TODO possible class for parsing command line arguments?
 
@@ -34,6 +34,7 @@ int main(int argc, char **argv)
 
     static Arg args[] = {
         // clang-format off
+        { "bench", 'b', Arg::VALUE_NONE, "benchmark solver" },
         { "eo", 'e', Arg::VALUE_REQUIRED, "edge orientation variant" },
         { "help", 'h', Arg::VALUE_NONE, "print this help message and exit" },
         { "jobs", 'j', Arg::VALUE_REQUIRED, "use NUM threads" },
@@ -50,8 +51,10 @@ int main(int argc, char **argv)
 
     move_t moves[256];
     Cube c;
-    int i = 1, j = 0, val = 0, variant = 3, length = 0, threads = 4;
-    int TESTS = 0;
+    int i = 1, j = 0, val = 0, variant = 3, length = 0, threads = 4, tests = 0,
+        bench = 0;
+    double bench_time = 0;
+    int bench_cubes = 0;
 
     auto help = [&]() -> void {
         static const char *value_str[] = { "", "=NUM" };
@@ -152,6 +155,9 @@ int main(int argc, char **argv)
 
     for (char ch; (ch = get_arg());)
         switch (ch) {
+            case 'b':
+                bench = 1;
+                break;
             case 'e':
                 if (val < 0 || 11 < val)
                     ERROR("invalid EO variant '%d'\n", val);
@@ -170,7 +176,7 @@ int main(int argc, char **argv)
                     c = c.move(moves[i]);
                 break;
             case 't':
-                TESTS = 1;
+                tests = 1;
                 break;
             case 'v':
                 VERBOSE = 1;
@@ -187,27 +193,41 @@ int main(int argc, char **argv)
 #else
     LOG("build mode: DEBUG\n");
 #endif
+    Solver<H48H11> solver(variant);
+    auto solve_timed = [&](Cube cube) -> void {
+        if (bench) {
+            using Clock = std::chrono::steady_clock;
+            auto start = Clock::now();
+            solver.solve(cube, moves, length);
+            std::chrono::duration<double> elapsed = Clock::now() - start;
+            bench_time += elapsed.count();
+            bench_cubes++;
+        } else
+            solver.solve(cube, moves, length);
+    };
+
     Pool pool(threads);
     gpool = &pool;
-    if (TESTS)
-        run_tests();
-    else {
-        Solver<H48H11> solver(variant);
-        if (NO_INPUT)
-            ;
-        else if (!length) {
-            char buf[256];
-            while (fgets(buf, LENGTH(buf), stdin)) {
-                read_moves(buf, moves, &length);
-                for (auto m : moves)
-                    c = c.move(m);
-                solver.solve(c, moves, length);
-                print_moves(moves, length), putchar('\n');
-            }
-        } else {
-            solver.solve(c, moves, length);
+    if (tests)
+        run_tests(solver);
+    else if (NO_INPUT)
+        ;
+    else if (!length) {
+        char buf[256];
+        while (fgets(buf, LENGTH(buf), stdin)) {
+            read_moves(buf, moves, &length);
+            solve_timed(c.apply_moves(moves, length));
             print_moves(moves, length), putchar('\n');
         }
+    } else {
+        solve_timed(c);
+        print_moves(moves, length), putchar('\n');
     }
+    if (bench && bench_cubes)
+        fprintf(stderr,
+                "bench: %d cubes, %fs, %d threads\n"
+                "bench: %f cubes/s/thread\n",
+                bench_cubes, bench_time, threads,
+                bench_cubes / bench_time / threads);
     return 0;
 }
