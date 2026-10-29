@@ -193,7 +193,10 @@ int main(int argc, char **argv)
 #else
     LOG("build mode: DEBUG\n");
 #endif
+    Pool pool(threads);
+    gpool = &pool;
     Solver<H48H11> solver(variant);
+
     auto solve_timed = [&](Cube cube) -> void {
         if (bench) {
             using Clock = std::chrono::steady_clock;
@@ -206,8 +209,6 @@ int main(int argc, char **argv)
             solver.solve(cube, moves, length);
     };
 
-    Pool pool(threads);
-    gpool = &pool;
     if (tests)
         run_tests(solver);
     else if (NO_INPUT)
@@ -227,6 +228,7 @@ int main(int argc, char **argv)
         fprintf(stderr,
                 "bench: %d cubes, %fs, %d threads\n"
                 "bench: %f cubes/s/thread\n",
+                // TODO cubes/s/thread*GB
                 bench_cubes, bench_time, threads,
                 bench_cubes / bench_time / threads);
     return 0;

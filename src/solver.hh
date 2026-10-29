@@ -23,8 +23,6 @@ public:
     {
         int count = 0;
         unsigned path = 0;
-        // `dfs` records the cube once four moves have been applied, writing the
-        // path on the way down as `search` does with its `moves` array.
         auto dfs = [&](this auto &&self, Cube c, int move, int depth) -> void {
             if (depth == SearchQueue::depth) {
                 entries[count++] = { c, path };
