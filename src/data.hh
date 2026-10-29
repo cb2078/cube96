@@ -4,8 +4,7 @@
 #include "cube.hh"
 #include "moves.hh"
 
-const Cube move_cube[18] =
-{
+const Cube move_cube[18] = {
     //   URF ULB DRB DLF URB ULF DRF DLB  RF  RB  LF  LB  UF  UB  DF  DB  UR  UL  DR  DL
     Cube(  4,  5,  2,  3,  1,  0,  6,  7,  0,  1,  2,  3,  8,  9,  6,  7,  5,  4, 10, 11), // U
     Cube( 38,  1, 36,  3, 16,  5, 18,  7, 10,  8,  2,  3,  4,  5,  6,  7,  0,  9,  1, 11), // R
@@ -27,8 +26,7 @@ const Cube move_cube[18] =
     Cube(  0, 23, 20,  3, 33,  5,  6, 34,  0, 21,  2, 23,  4, 19,  6, 17,  8,  9, 10, 11), // B3
 };
 
-const Cube sym_cube[48] =
-{
+const Cube sym_cube[48] = {
     //   URF ULB DRB DLF URB ULF DRF DLB  RF  RB  LF  LB  UF  UB  DF  DB  UR  UL  DR  DL
     Cube(  0,  1,  2,  3,  4,  5,  6,  7,  0,  1,  2,  3,  4,  5,  6,  7,  8,  9, 10, 11), // 0
     Cube(  5,  4,  7,  6,  1,  0,  3,  2,  2,  3,  0,  1,  4,  5,  6,  7,  9,  8, 11, 10), // 1
@@ -82,8 +80,7 @@ const Cube sym_cube[48] =
 
 ///////////////////////////////////////////////////////////////////////////////
 
-constexpr int inv_sym[] =
-{
+constexpr int inv_sym[] = {
      0,  1,  2,  3, 12,  5,  6, 15,  8,  9, 10, 11,  4, 13, 14,  7, 
     32, 35, 42, 41, 20, 21, 28, 29, 34, 33, 40, 43, 22, 23, 30, 31, 
     16, 25, 24, 17, 38, 37, 36, 39, 26, 19, 18, 27, 44, 47, 46, 45, 
@@ -92,8 +89,7 @@ constexpr int inv_sym[] =
     64, 73, 72, 65, 86, 85, 84, 87, 74, 67, 66, 75, 92, 95, 94, 93, 
 };
 
-constexpr int sym_moves[48][18] =
-{
+constexpr int sym_moves[48][18] = {
     { U,  R,  F,  D,  L,  B, U2, R2, F2, D2, L2, B2, U3, R3, F3, D3, L3, B3}, //  0
     {U3, L3, F3, D3, R3, B3, U2, L2, F2, D2, R2, B2,  U,  L,  F,  D,  R,  B}, //  1
     { D,  L,  F,  U,  R,  B, D2, L2, F2, U2, R2, B2, D3, L3, F3, U3, R3, B3}, //  2
@@ -150,8 +146,7 @@ constexpr long long pow2[] = {1, 2, 4, 8, 16, 32, 64, 128, 256, 512, 1024, 2048}
 constexpr long long pow3[] = {1, 3, 9, 27, 81, 243, 729, 2187};
 constexpr long long fact[] = {1, 1, 2, 6, 24, 120, 720, 5040, 40320, 362880, 3628800, 39916800, 479001600};
 
-constexpr long long pick[][13] =
-{
+constexpr long long pick[][13] = {
     {1,  0,   0,    0,     0,     0,      0,       0,        0,        0,         0,         0,         0},
     {1,  1,   0,    0,     0,     0,      0,       0,        0,        0,         0,         0,         0},
     {1,  2,   2,    0,     0,     0,      0,       0,        0,        0,         0,         0,         0},
@@ -167,8 +162,7 @@ constexpr long long pick[][13] =
     {1, 12, 132, 1320, 11880, 95040, 665280, 3991680, 19958400, 79833600, 239500800, 479001600, 479001600},
 };
 
-constexpr long long choose[][13] =
-{
+constexpr long long choose[][13] = {
     {1,  0,  0,   0,   0,   0,   0,   0,   0,   0,  0,  0, 0},
     {1,  1,  0,   0,   0,   0,   0,   0,   0,   0,  0,  0, 0},
     {1,  2,  1,   0,   0,   0,   0,   0,   0,   0,  0,  0, 0},
@@ -188,8 +182,7 @@ constexpr long long choose[][13] =
 
 constexpr inline char rank_8C4(int i)
 {
-    switch (i)
-    {
+    switch (i) {
 #define CASE(x, y) case x: return y
         CASE(0b11110000,  0);
         CASE(0b11101000,  1);
@@ -268,8 +261,7 @@ constexpr inline char rank_8C4(int i)
 
 constexpr inline unsigned char unrank_8C4(int i)
 {
-    switch (i)
-    {
+    switch (i) {
         CASE(0,  0b11110000);
         CASE(1,  0b11101000);
         CASE(2,  0b11011000);
@@ -347,8 +339,7 @@ constexpr inline unsigned char unrank_8C4(int i)
 
 constexpr inline short rank_12C4(int i)
 {
-    switch (i)
-    {
+    switch (i) {
         CASE(0b111100000000,   0);
         CASE(0b111010000000,   1);
         CASE(0b110110000000,   2);
@@ -851,8 +842,7 @@ constexpr inline short rank_12C4(int i)
 
 constexpr inline unsigned short unrank_12C4(int i)
 {
-    switch (i)
-    {
+    switch (i) {
         CASE(0,   0b111100000000);
         CASE(1,   0b111010000000);
         CASE(2,   0b110110000000);
@@ -1355,8 +1345,7 @@ constexpr inline unsigned short unrank_12C4(int i)
 
 constexpr inline char rank_4P4(int i)
 {
-    switch (i)
-    {
+    switch (i) {
         CASE(0b11100100,  0);
         CASE(0b10110100,  1);
         CASE(0b01111000,  2);
@@ -1388,8 +1377,7 @@ constexpr inline char rank_4P4(int i)
 
 constexpr inline unsigned char unrank_4P4(int i)
 {
-    switch (i)
-    {
+    switch (i) {
         CASE(0,  0b11100100);
         CASE(1,  0b10110100);
         CASE(2,  0b01111000);

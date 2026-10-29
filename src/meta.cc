@@ -41,8 +41,7 @@ void write_get_cube(Cube *cubes, int n, const char *name, char *fmt(int))
 {
     fprintf(fp,
             "\n"
-            "const Cube %s_cube[%d] =\n"
-            "{\n",
+            "const Cube %s_cube[%d] = {\n",
             name, n);
     fprintf(fp,
             "    //   URF ULB DRB DLF URB ULF DRF DLB  RF  RB  LF  LB  UF  UB  DF  DB  UR  UL  DR  DL\n");
@@ -81,8 +80,7 @@ void write_2d_array(long long *a, int n, int k, const char *name)
     }
     fprintf(fp,
             "\n"
-            "constexpr long long %s[][%d] =\n"
-            "{\n",
+            "constexpr long long %s[][%d] = {\n",
             name, k);
     for (int i = 0; i < n; i++) {
         fprintf(fp, "    {");
@@ -108,8 +106,7 @@ void write_rank(
             "\n"
             "constexpr inline %s rank_%d%c%d(int i)\n"
             "{\n"
-            "    switch (i)\n"
-            "    {\n",
+            "    switch (i) {\n",
             count > CHAR_MAX ? "short" : "char", n, mode, k);
     if (define == 1)
         fprintf(fp, "#define CASE(x, y) case x: return y\n");
@@ -126,8 +123,7 @@ void write_rank(
             "\n"
             "constexpr inline unsigned %s unrank_%d%c%d(int i)\n"
             "{\n"
-            "    switch (i)\n"
-            "    {\n",
+            "    switch (i) {\n",
             bits > 8 ? "short" : "char", n, mode, k);
     for (int i = 0; i < count; i++) {
         fprintf(fp, "        CASE(%d,%*s0b", i, width(i), "");
@@ -204,8 +200,7 @@ int main(void)
     write_separator();
     fprintf(fp,
             "\n"
-            "constexpr int inv_sym[] =\n"
-            "{\n");
+            "constexpr int inv_sym[] = {\n");
     for (int k = 0; k < 2; k++)
         for (int i = 0; i < 3; i++) {
             fprintf(fp, "    ");
@@ -219,9 +214,7 @@ int main(void)
 
     // symmetries of moves
 
-    fprintf(fp,
-            "constexpr int sym_moves[48][18] =\n"
-            "{\n");
+    fprintf(fp, "constexpr int sym_moves[48][18] = {\n");
     for (int i = 0; i < 48; i++) {
         fprintf(fp, "    {");
         for (int j = 0; j < 18; j++) {
