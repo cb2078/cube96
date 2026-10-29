@@ -76,13 +76,13 @@ int main(int argc, char **argv)
                     n - width(i), "                    ", args[i].doc);
         fprintf(stderr,
                 "\n"
-                "By default, all threads are used and -e1 is set.\n"
+                "By default, all threads are used and -e%d is set.\n"
                 "\n"
                 "Examples:\n"
                 "  echo \"R U R' U'\" | %s -e5\n"
                 "  %s -j2 -e5 < scrambles.txt\n"
                 "  %s -n -e3\n",
-                argv[0], argv[0], argv[0]);
+                variant, argv[0], argv[0], argv[0]);
     };
 
     auto invalid_arg = [&]() -> void {
