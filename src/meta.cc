@@ -1,3 +1,4 @@
+#include <climits>
 #include <vector>
 
 #include "cube.hh"
@@ -91,52 +92,38 @@ void write_2d_array(long long *a, int n, int k, const char *name)
     fprintf(fp, "};\n");
 }
 
-void write_rank(
-        std::vector<int> unrank, int n, char mode, int k, int bits, int define)
+void write_rank(std::vector<int> unrank, int n, char mode, int k, int bits)
 {
-    // TODO how does the compiler implement the switch statement? Is it faster
-    // to use a table instead?
-    int count = (mode == 'P' ? pick : choose)[n][k];
-    int reverse = mode == 'C';
-    auto width = [&](int i) -> int {
-        int m = count > 99 ? 3 : 2;
-        return i < 10 ? m : i < 100 ? m - 1 : m - 2;
+    auto type = [](int n) -> const char * {
+        return n > 256 ? "short" : "char";
     };
+    int count = (mode == 'P' ? pick : choose)[n][k];
+    int max = 0;
+    for (int i = 0; i < count; i++)
+        max = std::max(max, unrank[i]);
+    int reverse = mode == 'C';
     fprintf(fp,
             "\n"
-            "constexpr inline %s rank_%d%c%d(int i)\n"
-            "{\n"
-            "    switch (i) {\n",
-            count > CHAR_MAX ? "short" : "char", n, mode, k);
-    if (define == 1)
-        fprintf(fp, "#define CASE(x, y) case x: return y\n");
+            "static constexpr auto rank_%d%c%d = []() {\n"
+            "    std::array<%s, %d> a {};\n",
+            n, mode, k, type(max + 1), max + 1);
     for (int i = 0; i < count; i++) {
-        fprintf(fp, "        CASE(0b");
+        fprintf(fp, "    a[0b");
         write_bits(unrank[i], bits, reverse);
-        fprintf(fp, ",%*s%d);\n", width(i), "", i);
+        fprintf(fp, "] = %d;\n", i);
     }
     fprintf(fp,
-            "        default:\n"
-            "            std::unreachable();\n"
-            "    }\n"
-            "}\n"
+            "    return a;\n"
+            "}();\n"
             "\n"
-            "constexpr inline unsigned %s unrank_%d%c%d(int i)\n"
-            "{\n"
-            "    switch (i) {\n",
-            bits > 8 ? "short" : "char", n, mode, k);
+            "static constexpr std::array<unsigned %s, %d> unrank_%d%c%d = {\n",
+            type(1 << bits), count, n, mode, k);
     for (int i = 0; i < count; i++) {
-        fprintf(fp, "        CASE(%d,%*s0b", i, width(i), "");
+        fprintf(fp, "    0b");
         write_bits(unrank[i], bits, reverse);
-        fprintf(fp, ");\n");
+        fprintf(fp, ",\n");
     }
-    if (define == 2)
-        fprintf(fp, "#undef CASE\n");
-    fprintf(fp,
-            "        default:\n"
-            "            std::unreachable();\n"
-            "    }\n"
-            "}\n");
+    fprintf(fp, "};\n");
 }
 
 int main(void)
@@ -158,7 +145,8 @@ int main(void)
             "\n"
             "#include \"main.hh\"\n"
             "#include \"cube.hh\"\n"
-            "#include \"moves.hh\"\n");
+            "#include \"moves.hh\"\n"
+            "#include <array>\n");
 
     // move table
 
@@ -272,15 +260,15 @@ int main(void)
 
     write_separator();
 
-    auto write_rank_C = [](int n, int define) -> void {
+    auto write_rank_C = [](int n) -> void {
         std::vector<int> a(choose[n][4]);
         for (int i = 0, x = 0; i < choose[n][4]; x++)
             if (_mm_popcnt_u32(x) == 4)
                 a[i++] = x;
-        write_rank(a, n, 'C', 4, n, define);
+        write_rank(a, n, 'C', 4, n);
     };
-    write_rank_C(8, 1);
-    write_rank_C(12, 0);
+    write_rank_C(8);
+    write_rank_C(12);
 
     std::vector<int> unrank_4P4(pick[4][4]);
     auto generate_perms = [&unrank_4P4](this auto self, int n) -> void {
@@ -305,7 +293,7 @@ int main(void)
             }
     };
     generate_perms(0);
-    write_rank(unrank_4P4, 4, 'P', 4, 8, 2);
+    write_rank(unrank_4P4, 4, 'P', 4, 8);
 
     fclose(fp);
     return 0;

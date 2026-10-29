@@ -23,7 +23,7 @@ public:
     {
         int count = 0;
         unsigned path = 0;
-        auto dfs = [&](this auto &&self, Cube c, int move, int depth) -> void {
+        [&](this auto &&self, Cube c, int move, int depth) -> void {
             if (depth == SearchQueue::depth) {
                 entries[count++] = { c, path };
                 return;
@@ -33,8 +33,7 @@ public:
                 path = path & ~(0xffu << shift) | (unsigned)m << shift;
                 self(c.move(m), m, depth + 1);
             });
-        };
-        dfs(c, EMPTY_MOVE, 0);
+        }(c, EMPTY_MOVE, 0);
     }
 
     const QueueNode &operator[](int i) const
@@ -49,8 +48,8 @@ class Solver {
 
     int search(move_t *moves, Cube c, int move, int depth, int max_depth)
     {
-        auto dfs = [&](this auto &&self, Cube c, Cube d, int move,
-                           int depth) -> int {
+        return [&](this auto &&self, Cube c, Cube d, int move,
+                       int depth) -> int {
             if (c == Cube())
                 return 0;
             int h = std::max(prune_table.get(c), prune_table.get(d));
@@ -68,8 +67,7 @@ class Solver {
                 min = std::min(min, t);
             });
             return min;
-        };
-        return dfs(c, ~c, move, depth);
+        }(c, ~c, move, depth);
     }
 
 public:

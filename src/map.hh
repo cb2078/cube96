@@ -16,7 +16,10 @@ struct Map {
         memset(data, 0xff, sizeof(*data) * capacity);
     }
 
-    ~Map() = default;
+    ~Map()
+    {
+        free(data);
+    }
 
     int hash(unsigned long long k) const
     {

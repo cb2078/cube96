@@ -58,14 +58,14 @@ inline long long Cube::get_csep() const
     __m256i x = v;
     x = _mm256_slli_epi32(x, 5);
     b = _mm256_movemask_epi8(x) >> 16;
-    return rank_8C4(b);
+    return rank_8C4[b];
 };
 
 inline void Cube::set_csep(long long r)
 {
     unsigned long long b;
     unsigned char t;
-    t = unrank_8C4(r);
+    t = unrank_8C4[r];
     b = 0;
     b = b | set_comb(t, 2, 0x0101010101010101);
     t = t ^ 0xff;
@@ -87,15 +87,15 @@ inline long long Cube::get_esep() const
     // "filter out" the S-slice edges from the M-slice edges
     m = _pext_u32(m, ~s);
     m = m & 0xff;
-    return rank_8C4(m) * choose[12][4] + rank_12C4(s);
+    return rank_8C4[m] * choose[12][4] + rank_12C4[s];
 }
 
 inline void Cube::set_esep(long long r)
 {
     unsigned long long b, l, h;
     unsigned short e, m, s;
-    s = unrank_12C4(r % choose[12][4]);
-    m = unrank_8C4(r / choose[12][4]);
+    s = unrank_12C4[r % choose[12][4]];
+    m = unrank_8C4[r / choose[12][4]];
     m = _pdep_u32(m, ~s);
     e = 0xfff ^ m ^ s;
     b = 0xfedc000000000000;
@@ -117,7 +117,7 @@ inline long long Cube::get_tetrad() const
     h = _pext_u64(b, m);
     m = m ^ 0x0303030303030303;
     l = _pext_u64(b, m);
-    return rank_4P4(h) * fact[4] + rank_4P4(l);
+    return rank_4P4[h] * fact[4] + rank_4P4[l];
 }
 
 inline long long Cube::get_cp() const
@@ -129,13 +129,13 @@ inline void Cube::set_cp(long long r)
 {
     unsigned long long b;
     unsigned char t;
-    t = unrank_8C4(r / fact[4] / fact[4]);
+    t = unrank_8C4[r / fact[4] / fact[4]];
     b = 0;
     b = b
             | set_perm(t, 2, 0x0101010101010101,
-                    unrank_4P4(r / fact[4] % fact[4]));
+                    unrank_4P4[r / fact[4] % fact[4]]);
     t = t ^ 0xff;
-    b = b | set_perm(t, 1, 0x0101010101010101, unrank_4P4(r % fact[4]));
+    b = b | set_perm(t, 1, 0x0101010101010101, unrank_4P4[r % fact[4]]);
     set_cp_bits(b);
 }
 
@@ -153,7 +153,7 @@ inline long long Cube::get_ep() const
     m = 0x0000444444444444 & b;
     m = m >> 1 | m >> 2;
     e = 0x0000333333333333 ^ m ^ s;
-#define R(x) rank_4P4(_pext_u64(b, x))
+#define R(x) rank_4P4[_pext_u64(b, x)]
     return get_esep() * fact[4] * fact[4] * fact[4] + R(e) * fact[4] * fact[4]
             + R(m) * fact[4] + R(s);
 #undef R
@@ -163,18 +163,18 @@ inline void Cube::set_ep(long long r)
 {
     unsigned long long b, h, l;
     unsigned short e, m, s;
-    s = unrank_12C4(r / fact[4] / fact[4] / fact[4] % choose[12][4]);
-    m = unrank_8C4(r / fact[4] / fact[4] / fact[4] / choose[12][4]);
+    s = unrank_12C4[r / fact[4] / fact[4] / fact[4] % choose[12][4]];
+    m = unrank_8C4[r / fact[4] / fact[4] / fact[4] / choose[12][4]];
     m = _pdep_u32(m, ~s);
     e = 0xfff ^ m ^ s;
     b = 0xfedc000000000000;
-    b = b | set_perm(s, 3, 0x1111111111111111, unrank_4P4(r % fact[4]));
+    b = b | set_perm(s, 3, 0x1111111111111111, unrank_4P4[r % fact[4]]);
     b = b
             | set_perm(m, 2, 0x1111111111111111,
-                    unrank_4P4(r / fact[4] % fact[4]));
+                    unrank_4P4[r / fact[4] % fact[4]]);
     b = b
             | set_perm(e, 1, 0x1111111111111111,
-                    unrank_4P4(r / fact[4] / fact[4] % fact[4]));
+                    unrank_4P4[r / fact[4] / fact[4] % fact[4]]);
     l = _pdep_u64(b, 0x0f0f0f0f0f0f0f0f);
     b = b >> 32;
     h = _pdep_u64(b, 0x0f0f0f0f0f0f0f0f);
@@ -191,7 +191,7 @@ inline long long Cube::get_orbit() const
         if (i == 3)
             continue;
         b = _pext_u64(a[i / 2], 0x03030303ull << i % 2 * 32);
-        r = r * fact[4] + rank_4P4(b) / (i == 5 ? 2 : 1);
+        r = r * fact[4] + rank_4P4[b] / (i == 5 ? 2 : 1);
     }
     return r;
 }
@@ -208,7 +208,7 @@ inline void Cube::set_orbit(long long r)
         p = p ^ j & 1;
         if (i == 5)
             j += p; // set corner parity to edge parity
-        b = unrank_4P4(j);
+        b = unrank_4P4[j];
         a[i / 2] = _pdep_u64(b, 0x03030303ull << i % 2 * 32) | a[i / 2];
         r /= fact[4];
     }
