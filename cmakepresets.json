@@ -24,10 +24,12 @@
   ],
   "buildPresets": [
     {
-      "name": "debug"
+      "name": "debug",
+      "configurePreset": "debug"
     },
     {
-      "name": "release"
+      "name": "release",
+      "configurePreset": "release"
     }
   ]
 }
