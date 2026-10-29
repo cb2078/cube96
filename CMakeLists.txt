@@ -18,11 +18,13 @@ if(MSVC)
     /wd4458 # declaration of 'depth' hides class member
     /wd4505 # unreferenced local function has been removed
     /wd4554 # check operator precedence for possible error
+    /arch:AVX2
   )
 else()
   add_compile_options(
     -Wall -Wextra -Werror -Wpedantic
     -Wno-shift-op-parentheses
+    -mavx2
   )
 endif()
 
