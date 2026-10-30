@@ -1,24 +1,21 @@
 #pragma once
 
+#include <memory>
+
 #include "main.hh"
 
 struct Map {
     int capacity_log2;
     long long capacity;
     int val_bits, key_bits, val_mask;
-    unsigned long long *data;
+    std::unique_ptr<unsigned long long[]> data;
 
     Map(int capacity_log2, unsigned val_max) :
         capacity_log2(capacity_log2), capacity(1ll << capacity_log2),
         val_bits(std::bit_width(val_max)), key_bits(64 - val_bits),
         val_mask((1 << val_bits) - 1), data(new unsigned long long[capacity])
     {
-        memset(data, 0xff, sizeof(*data) * capacity);
-    }
-
-    ~Map()
-    {
-        free(data);
+        memset(data.get(), 0xff, sizeof(unsigned long long) * capacity);
     }
 
     int hash(unsigned long long k) const

@@ -4,6 +4,7 @@
 #include "cube.hh"
 #include "moves.hh"
 #include "prune.hh"
+#include <memory>
 
 class SearchQueue {
 public:
@@ -16,10 +17,10 @@ public:
     };
 
 private:
-    static inline QueueNode entries[length];
+    std::unique_ptr<QueueNode[]> entries;
 
 public:
-    SearchQueue(Cube c)
+    SearchQueue(Cube c) : entries(new QueueNode[length])
     {
         int count = 0;
         unsigned path = 0;
