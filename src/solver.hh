@@ -48,26 +48,32 @@ class Solver {
 
     int search(move_t *moves, Cube c, int move, int depth, int max_depth)
     {
-        return [&](this auto &&self, Cube c, Cube d, int move,
-                       int depth) -> int {
+        int min_f = INT_MAX;
+        // TODO is parent->child pathmax better than parent<->child pathmax?
+        int h = [&](this auto &&self, Cube c, Cube d, int move, int depth,
+                        int carry) -> int {
             if (c == Cube())
                 return 0;
             int h = std::max(prune_table.get(c), prune_table.get(d));
             if (!h)
-                h++;
-            int f = h + depth;
-            if (f > max_depth)
-                return f - max_depth;
-            int min = 20;
+                h = 1;
+            h = std::max(h, carry);
+            if (int f = h + depth; f > max_depth) {
+                min_f = std::min(min_f, f);
+                return h;
+            }
             FOREACH_MOVE(move, {
                 moves[depth] = m;
-                int t = self(c.move(m), d.pre_move(m), m, depth + 1);
-                if (!t)
+                int ch = self(c.move(m), d.pre_move(m), m, depth + 1, h - 1);
+                if (!ch)
                     return 0;
-                min = std::min(min, t);
+                h = std::max(h, ch - 1);
             });
-            return min;
-        }(c, ~c, move, depth);
+            if (h + depth > max_depth)
+                min_f = std::min(min_f, h + depth);
+            return h;
+        }(c, ~c, move, depth, 0);
+        return h ? min_f - max_depth : 0;
     }
 
 public:
