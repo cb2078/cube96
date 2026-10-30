@@ -1,23 +1,26 @@
 #pragma once
 
-#include <assert.h>
+#include <array>
+#include <atomic>
+#include <bit>
+#include <chrono>
+#include <concepts>
+#include <functional>
 #include <immintrin.h>
 #include <limits.h>
+#include <memory>
+#include <mutex>
+#include <semaphore>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <string>
-
-#include <atomic>
-#include <bit>
-#include <concepts>
-#include <functional>
-#include <semaphore>
+#include <thread>
+#include <vector>
 
 #define ASSERT(cond)                                                           \
     (!(cond) ? fprintf(stderr, "%s:%d: Assertion '%s' failed.\n", __FILE__,    \
-                   __LINE__, #cond),                                           \
-        DEBUGBREAK(), exit(1) : void())
+                       __LINE__, #cond),                                       \
+            DEBUGBREAK(), exit(1) : void())
 #define ERROR(...) (fprintf(stderr, "cube: " __VA_ARGS__), exit(1))
 #define LENGTH(x) (long long)(sizeof(x) / sizeof(x[0]))
 #define LOG(...) (VERBOSE ? fprintf(stderr, __VA_ARGS__), void() : void())
@@ -58,7 +61,7 @@ static inline bool parity(auto *a, int n)
 };
 
 static inline void print_completion(
-    long long i, long long n, long long step = 10000)
+        long long i, long long n, long long step = 10000)
 {
     if (i % std::max(1ll, n / step) == 0)
         fprintf(stderr, "\rcompletion=%.2f%%", 100.0 * i / n);

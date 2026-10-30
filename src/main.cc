@@ -13,11 +13,6 @@
 
 #include "cube.cc"
 
-// #include "test.hh"
-// #include "test.cc"
-
-#include <chrono>
-
 // TODO possible class for parsing command line arguments?
 
 int main(int argc, char **argv)

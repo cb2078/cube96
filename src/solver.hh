@@ -4,7 +4,6 @@
 #include "cube.hh"
 #include "moves.hh"
 #include "prune.hh"
-#include <memory>
 
 class SearchQueue {
 public:

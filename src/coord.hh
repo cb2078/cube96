@@ -4,8 +4,6 @@
 #include "cube.hh"
 #include "data.hh"
 #include "main.hh"
-#include <bit>
-#include <concepts>
 
 enum class CoordType {
     RAW,

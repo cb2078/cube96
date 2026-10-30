@@ -145,8 +145,7 @@ int main(void)
             "\n"
             "#include \"main.hh\"\n"
             "#include \"cube.hh\"\n"
-            "#include \"moves.hh\"\n"
-            "#include <array>\n");
+            "#include \"moves.hh\"\n");
 
     // move table
 

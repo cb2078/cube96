@@ -8,7 +8,6 @@
 #include "moves.hh"
 #include "pool.hh"
 #include "table.hh"
-#include <mutex>
 
 template <CSymCompCoord Coord>
 class PruneTable {

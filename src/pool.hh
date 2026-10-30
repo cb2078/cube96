@@ -1,9 +1,6 @@
 #pragma once
 
 #include "main.hh"
-#include <functional>
-#include <thread>
-#include <vector>
 
 class Pool {
 public:

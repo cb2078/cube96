@@ -3,7 +3,6 @@
 #include "main.hh"
 #include "cube.hh"
 #include "moves.hh"
-#include <array>
 
 const Cube move_cube[18] = {
     //   URF ULB DRB DLF URB ULF DRF DLB  RF  RB  LF  LB  UF  UB  DF  DB  UR  UL  DR  DL
