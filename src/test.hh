@@ -226,6 +226,8 @@ static void run_tests(Solver<T> &solver)
     test_coord<EP>("ep");
 
     test("solver", [&solver]() -> bool {
+        // TODO don't take the solver as a function parameter in `run_test` and
+        // instead create an object here
         for (int i = 0; i < LENGTH(scrambles); ++i) {
             move_t moves[256];
             int length;
