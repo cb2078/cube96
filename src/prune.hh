@@ -9,7 +9,7 @@
 #include "pool.hh"
 #include "table.hh"
 
-template <CSymCompCoord Coord>
+template <CSymCompCoord Coord, int Shift, int Base>
 class PruneTable {
     // For a 2-but pruning table, a line of N bits, stores the pruning value of
     // (N-4)/2 coordinates in the form b+x, for some base b. The last 4 bits
@@ -19,50 +19,34 @@ class PruneTable {
     static constexpr auto line_bytes = line_bits / 8;
     static constexpr auto coords_per_line = (line_bits - 4) / 2;
 
-    static long long line(long long i)
+    static constexpr long long line(long long i)
     {
         return i / coords_per_line;
     }
 
-    static long long line_ext(long long i)
+    static constexpr long long line_ext(long long i)
     {
         // 4 bits are used to store the minimum prune value across the line,
         // which is equivalent to 2 entries, which need to be skipped.
         return i + line(i) * 2;
     }
 
-    static long long line_min(long long i)
+    static constexpr long long line_min(long long i)
     {
         return (line(i) + 1) * (line_bits / 2) - 2;
     }
 
-    static long long total_lines(long long max)
+    static constexpr long long total_lines(long long max)
     {
         return (max + coords_per_line - 1) / coords_per_line;
     }
 
-    long long max;
-    Table table;
-    int shift, base, max_depth;
+    static constexpr auto base = Base;
+    static constexpr auto max
+            = total_lines(Coord::max >> Shift) * line_bits / 2;
+    static constexpr auto max_depth = base + 4;
 
-    // NOTE this is for the H48 coordinate, a different distribution is needed
-    // for other ones
-    static constexpr int base_table[12] = {
-        8,
-        8,
-        8,
-        8,
-        9,
-        9,
-        9,
-        9,
-        10,
-        10,
-        10,
-        10,
-    };
-
-    void log_dist()
+    static void log_dist(Table &table)
     {
         if (!VERBOSE)
             return;
@@ -81,7 +65,7 @@ class PruneTable {
                 100.0 * (sum) / max);
     }
 
-    void fill_map(Map &map, move_t *moves, int map_depth)
+    static void fill_map(Map &map, move_t *moves, int map_depth)
     {
         map.set(Coord::get(Cube()), 0);
         int count = 1;
@@ -119,7 +103,7 @@ class PruneTable {
         clear_stderr();
     }
 
-    void fill_bfs()
+    static void fill_bfs()
     {
 #if 0
         set(Cube(), 0);
@@ -138,7 +122,7 @@ class PruneTable {
 #endif
     }
 
-    void fill_dfs()
+    static void fill_dfs(Table &table)
     {
 #ifdef NDEBUG
         int map_depth = 8;
@@ -160,13 +144,12 @@ class PruneTable {
                 for (int s = 0; s < NUM_SYMS; s++) {
                     if (!Coord::Sym::is_self_sym(c, s))
                         continue;
-                    set(c.sym(s), depth);
+                    set(table, c.sym(s), depth);
                 }
                 mutexes[eqv_class].unlock();
                 // prune children
                 if (auto v = map.get(Coord::get(c)); depth < map_depth
-                        || depth >= this->base + 2
-                        || v != map.val_mask && depth > v)
+                        || depth >= base + 2 || v != map.val_mask && depth > v)
                     return;
                 // search children
                 FOREACH_MOVE(move, self(c.move(m), m, depth + 1));
@@ -191,28 +174,18 @@ class PruneTable {
         });
         clear_stderr();
         if (VERBOSE)
-            log_dist();
+            log_dist(table);
         delete[] moves;
     }
 
-public:
-    PruneTable(int shift) :
-        shift(shift), max(total_lines(Coord::max >> shift) * line_bits / 2),
-        table(max, 2), base(base_table[11 - shift]), max_depth(base + 4)
+    static Table load()
     {
-        // TODO `init` is manually called here because if it were done
-        // automatically, it would happen before the rest of the program is set
-        // up. I think what's best is to have a config class with its own `init`
-        // which would get called in Sym::init.
         Coord::Sym::init();
-        static bool initialised = 0;
-        if (initialised)
-            return;
-        initialised = 1;
+        Table table(max, 2);
         FILE *fp;
         char filename[256];
         // TODO different filename for each coordinate
-        sprintf(filename, "data/e%d.bin", 11 - shift);
+        sprintf(filename, "data/e%d.bin", 11 - Shift);
         // TODO this logic is used for both prune tables in sym coordinate, see
         // if there is a way to encapsulate it
         if (!NO_INPUT && (fp = fopen(filename, "rb"))) {
@@ -220,24 +193,36 @@ public:
             LOG("read '%s'\n", filename);
         } else if ((fp = fopen(filename, "wb"))) {
 #if 0
-            if (shift == 0)
+            if (Shift == 0)
                 fill_bfs();
             else
-                fill_dfs();
+                fill_dfs(table);
 #else
             // TODO read / write tables to disk
-            fill_dfs();
+            fill_dfs(table);
 #endif
             table.write(fp);
             LOG("wrote '%s'\n", filename);
         } else
             ERROR("couldn't write '%s'\n", filename);
         fclose(fp);
+        return table;
     }
+
+    static const Table &shared()
+    {
+        static const Table table = load();
+        return table;
+    }
+
+    const Table &table = shared();
+
+public:
+    PruneTable() = default;
 
     int get(Cube c) const
     {
-        long long i = Coord::get(c) >> shift;
+        long long i = Coord::get(c) >> Shift;
         long long j = line_ext(i);
         long long k = line_min(i);
         int r = table.get(2, j);
@@ -245,10 +230,10 @@ public:
     }
 
 private:
-    void set(Cube c, int depth)
+    static void set(Table &table, Cube c, int depth)
     {
         int v = std::max(depth - base, 0);
-        long long i = Coord::get(c) >> shift;
+        long long i = Coord::get(c) >> Shift;
         long long j = line_ext(i);
         long long k = line_min(i);
         table.set_min(2, j, v);

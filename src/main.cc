@@ -130,22 +130,54 @@ int main(int argc, char **argv)
 #endif
     Pool pool(threads);
     gpool = &pool;
-    Solver<H48H11> solver(variant);
+
+    auto make_solver = [](int variant) -> std::unique_ptr<SolverBase> {
+        switch (variant) {
+            case 0:
+                return std::make_unique<Solver<H48H11, 11, 8>>();
+            case 1:
+                return std::make_unique<Solver<H48H11, 10, 8>>();
+            case 2:
+                return std::make_unique<Solver<H48H11, 9, 8>>();
+            case 3:
+                return std::make_unique<Solver<H48H11, 8, 8>>();
+            case 4:
+                return std::make_unique<Solver<H48H11, 7, 9>>();
+            case 5:
+                return std::make_unique<Solver<H48H11, 6, 9>>();
+            case 6:
+                return std::make_unique<Solver<H48H11, 5, 9>>();
+            case 7:
+                return std::make_unique<Solver<H48H11, 4, 9>>();
+            case 8:
+                return std::make_unique<Solver<H48H11, 3, 10>>();
+            case 9:
+                return std::make_unique<Solver<H48H11, 2, 10>>();
+            case 10:
+                return std::make_unique<Solver<H48H11, 1, 10>>();
+            case 11:
+                return std::make_unique<Solver<H48H11, 0, 10>>();
+            default:
+                std::unreachable();
+        }
+    };
+
+    auto solver = make_solver(variant);
 
     auto solve_timed = [&](Cube cube) -> void {
         if (bench) {
             using Clock = std::chrono::steady_clock;
             auto start = Clock::now();
-            solver.solve(cube, moves, length);
+            solver->solve(cube, moves, length);
             std::chrono::duration<double> elapsed = Clock::now() - start;
             bench_time += elapsed.count();
             bench_cubes++;
         } else
-            solver.solve(cube, moves, length);
+            solver->solve(cube, moves, length);
     };
 
     if (tests)
-        run_tests(solver);
+        run_tests(*solver);
     else if (NO_INPUT)
         ;
     else if (!length) {

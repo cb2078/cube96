@@ -175,8 +175,8 @@ static void test_coord(const char *name)
     });
 }
 
-template <CSymCompCoord T>
-static void run_tests(Solver<T> &solver)
+template <typename SolverT>
+static void run_tests(SolverT &solver)
 {
     test("moves", []() -> bool {
         ASSERT(LENGTH(scrambles) == LENGTH(solutions));

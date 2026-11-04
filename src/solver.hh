@@ -42,9 +42,15 @@ public:
     }
 };
 
-template <CSymCompCoord Coord>
-class Solver {
-    PruneTable<Coord> prune_table;
+class SolverBase {
+public:
+    virtual ~SolverBase() = default;
+    virtual void solve(Cube c, move_t *moves, int &length) = 0;
+};
+
+template <CSymCompCoord Coord, int Shift, int Base>
+class Solver : public SolverBase {
+    PruneTable<Coord, Shift, Base> prune_table;
 
     int search(move_t *moves, Cube c, int move, int depth, int max_depth)
     {
@@ -77,15 +83,11 @@ class Solver {
     }
 
 public:
-    Solver(int variant) :
-        // NOTE that this depends on the coordinate
-        prune_table(11 - variant)
-    {
-    }
+    Solver() = default;
 
-    ~Solver() = default;
+    ~Solver() override = default;
 
-    void solve(Cube c, move_t *moves, int &length)
+    void solve(Cube c, move_t *moves, int &length) override
     {
         length = 0;
         while (length < SearchQueue::depth) {
