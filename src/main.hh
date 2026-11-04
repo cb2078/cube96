@@ -29,18 +29,18 @@
 #define ALIGNED_ALLOC(ALIGN, SIZE) _aligned_malloc(SIZE, ALIGN)
 #define ALIGNED_FREE(PTR) _aligned_free(PTR)
 #else
-#define ALIGNED_ALLOC(ALIGN, SIZE) aligned_malloc(ALIGN, SIZE)
+#define ALIGNED_ALLOC(ALIGN, SIZE) aligned_alloc(ALIGN, SIZE)
 #define ALIGNED_FREE(PTR) free(PTR)
 #endif
 
 #ifdef NDEBUG
 #define DEBUGBREAK() void()
-#else
-#ifdef _MSC_VER
+#elif defined(_MSC_VER)
 #define DEBUGBREAK() __debugbreak()
-#else
+#elif defined(__clang__)
 #define DEBUGBREAK() __builtin_debugtrap()
-#endif
+#else
+#define DEBUGBREAK() __builtin_trap()
 #endif
 
 #ifdef NDEBUG

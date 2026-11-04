@@ -23,12 +23,24 @@ if(MSVC)
 else()
   add_compile_options(
     -Wall -Wextra -Werror -Wpedantic
-    -Wno-shift-op-parentheses
+    -Wno-parentheses
+    -Wno-char-subscripts
+    -Wno-unused-variable
+    -Wno-unused-function
+    -Wno-overflow
     -mavx2
+    -mbmi2
+    -include utility
   )
 endif()
 
 add_executable(meta src/meta.cc)
+
+if(NOT MSVC)
+  # GCC 16 miscompiles the table generation in meta.cc at -O3 once the
+  # auto-vectoriser is enabled, so keep it off for this target only.
+  target_compile_options(meta PRIVATE -fno-tree-vectorize)
+endif()
 
 set(DATA_HH "${CMAKE_CURRENT_SOURCE_DIR}/src/data.hh")
 
