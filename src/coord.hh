@@ -4,7 +4,7 @@
 #include "data.hh"
 #include "main.hh"
 
-template <class>
+template<class>
 inline const char *coord_name;
 
 enum class CoordType {
@@ -13,7 +13,7 @@ enum class CoordType {
     SYM_COMP,
 };
 
-template <typename T>
+template<typename T>
 concept CCoord = requires(Cube c, long long r) {
     { T::type } -> std::convertible_to<CoordType>;
     { T::max } -> std::convertible_to<long long>;
@@ -21,16 +21,16 @@ concept CCoord = requires(Cube c, long long r) {
     { T::set(c, r) } -> std::same_as<void>;
 };
 
-template <typename T>
+template<typename T>
 concept CRawCoord = CCoord<T> && T::type == CoordType::RAW;
 
-template <typename T>
+template<typename T>
 concept CSymCoord = CCoord<T> && T::type == CoordType::SYM;
 
-template <typename T>
+template<typename T>
 concept CSymCompCoord = CCoord<T> && T::type == CoordType::SYM_COMP;
 
-template <long long _max, auto _get, auto _set>
+template<long long _max, auto _get, auto _set>
 struct RawCoord {
     static constexpr auto type = CoordType::RAW;
     static constexpr auto max = _max;
@@ -46,13 +46,13 @@ struct RawCoord {
     }
 };
 
-template <CRawCoord... Coords>
+template<CRawCoord... Coords>
 struct CompCoord;
 
-template <CRawCoord Raw>
+template<CRawCoord Raw>
 struct CompCoord<Raw> : Raw { };
 
-template <CRawCoord Head, CRawCoord... Tails>
+template<CRawCoord Head, CRawCoord... Tails>
 struct CompCoord<Head, Tails...> {
     using Tail = CompCoord<Tails...>;
     static constexpr auto type = CoordType::RAW;
@@ -70,7 +70,7 @@ struct CompCoord<Head, Tails...> {
     }
 };
 
-template <int _classes, CRawCoord _Raw>
+template<int _classes, CRawCoord _Raw>
 struct SymCoord {
     using Raw = _Raw;
 
@@ -167,7 +167,7 @@ private:
     }
 };
 
-template <CSymCoord _Sym, CRawCoord _Raw>
+template<CSymCoord _Sym, CRawCoord _Raw>
 struct SymCompCoord {
     using Raw = _Raw;
     using Sym = _Sym;
@@ -205,7 +205,7 @@ using H48H0 = SymCompCoord<CoCsepSym, Esep>;
 using H48H11 = SymCompCoord<CoCsepSym, CompCoord<Eo, Esep>>;
 
 // clang-format off
-template <> inline const char *coord_name<CoCsepSym::Raw> = "co_csep";
-template <> inline const char *coord_name<H48H0> = "h48h0";
-template <> inline const char *coord_name<H48H11> = "h48h11";
+template<> inline const char *coord_name<CoCsepSym::Raw> = "co_csep";
+template<> inline const char *coord_name<H48H0> = "h48h0";
+template<> inline const char *coord_name<H48H11> = "h48h11";
 // clang-format on

@@ -9,7 +9,7 @@
 #include "pool.hh"
 #include "table.hh"
 
-template <CSymCompCoord Coord, int Shift, int Base>
+template<CSymCompCoord Coord, int Base, int Shift>
 class PruneTable {
     // For a 2-but pruning table, a line of N bits, stores the pruning value of
     // (N-4)/2 coordinates in the form b+x, for some base b. The last 4 bits

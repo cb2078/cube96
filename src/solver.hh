@@ -49,9 +49,9 @@ public:
     virtual long long table_bytes() const = 0;
 };
 
-template <CSymCompCoord Coord, int Shift, int Base>
+template<CSymCompCoord Coord, int Base, int Shift = 0>
 class Solver : public SolverBase {
-    PruneTable<Coord, Shift, Base> prune_table;
+    PruneTable<Coord, Base, Shift> prune_table;
 
     int search(move_t *moves, Cube c, int move, int depth, int max_depth)
     {

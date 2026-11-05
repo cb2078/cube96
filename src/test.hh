@@ -159,7 +159,7 @@ static void test(const char *name, bool f())
     f();
 }
 
-template <CRawCoord Coord>
+template<CRawCoord Coord>
 static void test_coord(const char *name)
 {
     TEST(name, {
@@ -175,11 +175,11 @@ static void test_coord(const char *name)
     });
 }
 
-template <CSymCompCoord Coord, int Shift, int Base>
+template<CSymCompCoord Coord, int Base, int Shift = 0>
 static void test_solver()
 {
     TEST(coord_name<Coord>, {
-        Solver<Coord, Shift, Base> solver;
+        Solver<Coord, Base, Shift> solver;
         for (int i = 0; i < LENGTH(scrambles); ++i) {
             move_t moves[256];
             int length;
@@ -248,8 +248,8 @@ static void run_tests()
     test_coord<CP>("cp");
     test_coord<EP>("ep");
 
-    test_solver<H48H11, 11 - 3, 8>();
-    test_solver<H48H0, 0, 8>();
+    test_solver<H48H11, 8, 11 - 3>();
+    test_solver<H48H0, 8>();
 
     fprintf(stderr, "all tests passed\n");
 }
