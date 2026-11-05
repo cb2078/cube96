@@ -6,13 +6,7 @@
 #include "moves.hh"
 #include "solver.hh"
 
-#define TEST(NAME, ...) test(NAME, []()->bool __VA_ARGS__)
-
-#define TEST_CHECK(cond)                                                       \
-    if (!(cond)) {                                                             \
-        DEBUGBREAK();                                                          \
-        return false;                                                          \
-    }
+#define TEST(NAME, ...) test(NAME, []()->void __VA_ARGS__)
 
 // clang-format off
 static move_t scrambles[][9] = {
@@ -150,9 +144,11 @@ static move_t solutions[][9] = {
 };
 // clang-format on
 
+static_assert(LENGTH(scrambles) == LENGTH(solutions));
+
 static const char *test_name;
 
-static void test(const char *name, bool f())
+static void test(const char *name, void f())
 {
     test_name = name;
     fprintf(stderr, "running test '%s'\n", name);
@@ -169,9 +165,8 @@ static void test_coord(const char *name)
             Cube c;
             int j = too_big ? rand() % Coord::max : i;
             Coord::set(c, j);
-            TEST_CHECK(Coord::get(c) == j);
+            ASSERT(Coord::get(c) == j);
         }
-        return true;
     });
 }
 
@@ -192,24 +187,21 @@ static void test_solver()
                 print_moves(moves, length);
                 putchar('\n');
             }
-            TEST_CHECK(c == Cube());
-            TEST_CHECK(length <= 9);
+            ASSERT(c == Cube());
+            ASSERT(length <= 9);
         }
-        return true;
     });
 }
 
 static void run_tests()
 {
     TEST("moves", {
-        ASSERT(LENGTH(scrambles) == LENGTH(solutions));
         for (int i = 0; i < LENGTH(scrambles); ++i) {
             Cube c = Cube().apply_moves(scrambles[i], 9);
             Cube d = Cube().apply_moves(solutions[i], 9);
             Cube e = c * d;
-            TEST_CHECK(e == Cube());
+            ASSERT(e == Cube());
         }
-        return true;
     });
 
     TEST("inverse", {
@@ -218,9 +210,8 @@ static void run_tests()
             make_scramble(moves, length);
             Cube c = Cube().apply_moves(moves, length);
             Cube d = c * ~c;
-            TEST_CHECK(d == Cube());
+            ASSERT(d == Cube());
         }
-        return true;
     });
 
     TEST("syms", {
@@ -234,11 +225,10 @@ static void run_tests()
                     transformed_moves[i] = sym_moves[s % 48][moves[i]];
                 if (s > 47)
                     inverse_moves(transformed_moves, length);
-                TEST_CHECK(c.sym(s)
+                ASSERT(c.sym(s)
                         == Cube().apply_moves(transformed_moves, length));
             }
         }
-        return true;
     });
 
     test_coord<Eo>("eo");

@@ -18,7 +18,7 @@
 #include <vector>
 
 #define ASSERT(cond)                                                           \
-    (!(cond) ? fprintf(stderr, "%s:%d: Assertion '%s' failed.\n", __FILE__,    \
+    (!(cond) ? fprintf(stderr, "%s:%d: assertion '%s' failed\n", __FILE__,     \
                        __LINE__, #cond),                                       \
             DEBUGBREAK(), exit(1) : void())
 #define ERROR(...) (fprintf(stderr, "cube: " __VA_ARGS__), exit(1))
