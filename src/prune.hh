@@ -41,10 +41,9 @@ class PruneTable {
         return (max + coords_per_line - 1) / coords_per_line;
     }
 
-    static constexpr auto base = Base;
     static constexpr auto max
             = total_lines(Coord::max >> Shift) * line_bits / 2;
-    static constexpr auto max_depth = base + 4;
+    static constexpr auto max_depth = Base + 4;
 
     static void log_dist(Table &table)
     {
@@ -53,13 +52,13 @@ class PruneTable {
         long long dist[21] = { 0 }, sum = 0;
         for (long long i = 0; i < max; ++i)
             dist[table.get(2, i)]++;
-        for (int i = base; i < max_depth; ++i) {
-            LOG("%s[%d] = %lld", i < 10 ? " " : "", i, dist[i - base]);
-            if (i > base)
-                LOG("\t(%.1fx)\n", (float)dist[i - base] / dist[i - 1 - base]);
+        for (int i = Base; i < max_depth; ++i) {
+            LOG("%s[%d] = %lld", i < 10 ? " " : "", i, dist[i - Base]);
+            if (i > Base)
+                LOG("\t(%.1fx)\n", (float)dist[i - Base] / dist[i - 1 - Base]);
             else
                 LOG("\n");
-            sum += dist[i - base];
+            sum += dist[i - Base];
         }
         LOG("skipped %lld entries (%.2f%% filled)\n", max - sum,
                 100.0 * (sum) / max);
@@ -149,7 +148,7 @@ class PruneTable {
                 mutexes[eqv_class].unlock();
                 // prune children
                 if (auto v = map.get(Coord::get(c)); depth < map_depth
-                        || depth >= base + 2 || v != map.val_mask && depth > v)
+                        || depth >= Base + 2 || v != map.val_mask && depth > v)
                     return;
                 // search children
                 FOREACH_MOVE(move, self(c.move(m), m, depth + 1));
@@ -184,8 +183,7 @@ class PruneTable {
         Table table(max, 2);
         FILE *fp;
         char filename[256];
-        // TODO different filename for each coordinate
-        sprintf(filename, "data/e%d.bin", 11 - Shift);
+        sprintf(filename, "data/%sb%ds%d.bin", coord_name<Coord>, Base, Shift);
         // TODO this logic is used for both prune tables in sym coordinate, see
         // if there is a way to encapsulate it
         if (!NO_INPUT && (fp = fopen(filename, "rb"))) {
@@ -226,13 +224,13 @@ public:
         long long j = line_ext(i);
         long long k = line_min(i);
         int r = table.get(2, j);
-        return r ? r + base : table.get(4, k / 2);
+        return r ? r + Base : table.get(4, k / 2);
     }
 
 private:
     static void set(Table &table, Cube c, int depth)
     {
-        int v = std::max(depth - base, 0);
+        int v = std::max(depth - Base, 0);
         long long i = Coord::get(c) >> Shift;
         long long j = line_ext(i);
         long long k = line_min(i);

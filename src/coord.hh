@@ -1,9 +1,11 @@
 #pragma once
 
-// TODO only relevant includes?
 #include "cube.hh"
 #include "data.hh"
 #include "main.hh"
+
+template <class>
+inline const char *coord_name;
 
 enum class CoordType {
     RAW,
@@ -68,7 +70,7 @@ struct CompCoord<Head, Tails...> {
     }
 };
 
-template <const char *name, int _classes, CRawCoord _Raw>
+template <int _classes, CRawCoord _Raw>
 struct SymCoord {
     using Raw = _Raw;
 
@@ -109,7 +111,7 @@ struct SymCoord {
         initialised = 1;
         FILE *fp;
         char filename[256];
-        sprintf(filename, "data/%s.sym.bin", name);
+        sprintf(filename, "data/%s.sym.bin", coord_name<Raw>);
         info = (decltype(info))malloc(sizeof(*info) * Raw::max);
         to_rep = (int *)malloc(sizeof(int) * classes);
         self_syms = (long long *)malloc(sizeof(long long) * Raw::max);
@@ -160,7 +162,7 @@ private:
             print_completion(i, Raw::max);
         }
         clear_stderr();
-        LOG("%s classes=%d\n", name, eqv_class);
+        LOG("%s classes=%d\n", coord_name<Raw>, eqv_class);
         ASSERT(eqv_class = classes);
     }
 };
@@ -198,7 +200,12 @@ using Esep = RawCoord<choose[12][4] * choose[8][4], &Cube::get_esep,
 using CP = RawCoord<fact[NUM_CORNERS - 1], &Cube::get_cp, &Cube::set_cp>;
 using EP = RawCoord<fact[NUM_EDGES - 1], &Cube::get_ep, &Cube::set_ep>;
 
-const char co_csep_str[] = "co_csep";
-using CoCsepSym = SymCoord<co_csep_str, 3393, CompCoord<Co, Csep>>;
+using CoCsepSym = SymCoord<3393, CompCoord<Co, Csep>>;
 using H48H0 = SymCompCoord<CoCsepSym, Esep>;
 using H48H11 = SymCompCoord<CoCsepSym, CompCoord<Eo, Esep>>;
+
+// clang-format off
+template <> inline const char *coord_name<CoCsepSym::Raw> = "co_csep";
+template <> inline const char *coord_name<H48H0> = "h48h0";
+template <> inline const char *coord_name<H48H11> = "h48h11";
+// clang-format on

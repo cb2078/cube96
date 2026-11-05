@@ -131,7 +131,7 @@ int main(int argc, char **argv)
     Pool pool(threads);
     gpool = &pool;
 
-    auto make_solver = [](int variant) -> std::unique_ptr<SolverBase> {
+    auto make_solver = [&]() -> std::unique_ptr<SolverBase> {
         switch (variant) {
             case 0:
                 return std::make_unique<Solver<H48H11, 11, 8>>();
@@ -162,7 +162,7 @@ int main(int argc, char **argv)
         }
     };
 
-    auto solver = make_solver(variant);
+    auto solver = make_solver();
 
     auto solve_timed = [&](Cube cube) -> void {
         if (bench) {
