@@ -6,7 +6,7 @@
 #include "moves.hh"
 #include "solver.hh"
 
-// TODO have test_name as a global and don't use lambdas for tests
+#define TEST(NAME, ...) test(NAME, []() -> bool __VA_ARGS__)
 
 #define TEST_CHECK(cond)                                                       \
     if (!(cond)) {                                                             \
@@ -150,20 +150,19 @@ static move_t solutions[][9] = {
 };
 // clang-format on
 
-static void test(const char *name, const std::function<bool()> &&f)
+static const char *test_name;
+
+static void test(const char *name, bool f())
 {
+    test_name = name;
     fprintf(stderr, "running test '%s'\n", name);
-    if (!f()) {
-        fprintf(stderr, "test '%s' failed\n", name);
-        DEBUGBREAK();
-        exit(1);
-    }
+    f();
 }
 
 template <CRawCoord Coord>
 static void test_coord(const char *name)
 {
-    test(name, []() -> bool {
+    TEST(name, {
         int n = std::min(Coord::max, (long long)1e5);
         auto too_big = Coord::max == n;
         for (int i = 0; i < n; i++) {
@@ -178,7 +177,7 @@ static void test_coord(const char *name)
 
 static void run_tests()
 {
-    test("moves", []() -> bool {
+    TEST("moves", {
         ASSERT(LENGTH(scrambles) == LENGTH(solutions));
         for (int i = 0; i < LENGTH(scrambles); ++i) {
             Cube c = Cube().apply_moves(scrambles[i], 9);
@@ -189,7 +188,7 @@ static void run_tests()
         return true;
     });
 
-    test("inverse", []() -> bool {
+    TEST("inverse", {
         move_t moves[256];
         for (int length = 0; length < LENGTH(moves); ++length) {
             make_scramble(moves, length);
@@ -200,7 +199,7 @@ static void run_tests()
         return true;
     });
 
-    test("syms", []() -> bool {
+    TEST("syms", {
         move_t moves[256];
         move_t transformed_moves[LENGTH(moves)];
         for (int length = 0; length < LENGTH(moves); ++length) {
@@ -225,9 +224,9 @@ static void run_tests()
     test_coord<CP>("cp");
     test_coord<EP>("ep");
 
-    test("solver", []() -> bool {
+    TEST("solver", {
         constexpr int variant = 3;
-        Solver<H48H11, NUM_EDGES - 1 - variant, 8> solver { };
+        Solver<H48H11, NUM_EDGES - 1 - variant, 8> solver;
         for (int i = 0; i < LENGTH(scrambles); ++i) {
             move_t moves[256];
             int length;
