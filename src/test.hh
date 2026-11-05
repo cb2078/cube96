@@ -1,6 +1,7 @@
 #pragma once
 
 #include "coord.hh"
+#include "cube.hh"
 #include "main.hh"
 #include "moves.hh"
 #include "solver.hh"
@@ -175,8 +176,7 @@ static void test_coord(const char *name)
     });
 }
 
-template <typename SolverT>
-static void run_tests(SolverT &solver)
+static void run_tests()
 {
     test("moves", []() -> bool {
         ASSERT(LENGTH(scrambles) == LENGTH(solutions));
@@ -225,9 +225,9 @@ static void run_tests(SolverT &solver)
     test_coord<CP>("cp");
     test_coord<EP>("ep");
 
-    test("solver", [&solver]() -> bool {
-        // TODO don't take the solver as a function parameter in `run_test` and
-        // instead create an object here
+    test("solver", []() -> bool {
+        constexpr int variant = 3;
+        Solver<H48H11, NUM_EDGES - 1 - variant, 8> solver { };
         for (int i = 0; i < LENGTH(scrambles); ++i) {
             move_t moves[256];
             int length;
@@ -241,7 +241,7 @@ static void run_tests(SolverT &solver)
                 putchar('\n');
             }
             TEST_CHECK(c == Cube());
-            // TEST_CHECK(length <= 9);
+            TEST_CHECK(length <= 9);
         }
         return true;
     });

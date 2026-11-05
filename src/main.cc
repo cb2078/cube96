@@ -177,7 +177,7 @@ int main(int argc, char **argv)
     };
 
     if (tests)
-        run_tests(*solver);
+        run_tests();
     else if (NO_INPUT)
         ;
     else if (!length) {
