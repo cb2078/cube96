@@ -6,7 +6,7 @@
 #include "moves.hh"
 #include "solver.hh"
 
-#define TEST(NAME, ...) test(NAME, []() -> bool __VA_ARGS__)
+#define TEST(NAME, ...) test(NAME, []()->bool __VA_ARGS__)
 
 #define TEST_CHECK(cond)                                                       \
     if (!(cond)) {                                                             \
@@ -175,6 +175,30 @@ static void test_coord(const char *name)
     });
 }
 
+template <CSymCompCoord Coord, int Shift, int Base>
+static void test_solver()
+{
+    TEST(coord_name<Coord>, {
+        Solver<Coord, Shift, Base> solver;
+        for (int i = 0; i < LENGTH(scrambles); ++i) {
+            move_t moves[256];
+            int length;
+            Cube c = Cube().apply_moves(scrambles[i], 9);
+            solver.solve(c, moves, length);
+            c = c.apply_moves(moves, length);
+            if (c != Cube()) {
+                print_moves(scrambles[i], 9);
+                putchar(' ');
+                print_moves(moves, length);
+                putchar('\n');
+            }
+            TEST_CHECK(c == Cube());
+            TEST_CHECK(length <= 9);
+        }
+        return true;
+    });
+}
+
 static void run_tests()
 {
     TEST("moves", {
@@ -224,26 +248,8 @@ static void run_tests()
     test_coord<CP>("cp");
     test_coord<EP>("ep");
 
-    TEST("solver", {
-        constexpr int variant = 3;
-        Solver<H48H11, NUM_EDGES - 1 - variant, 8> solver;
-        for (int i = 0; i < LENGTH(scrambles); ++i) {
-            move_t moves[256];
-            int length;
-            Cube c = Cube().apply_moves(scrambles[i], 9);
-            solver.solve(c, moves, length);
-            c = c.apply_moves(moves, length);
-            if (c != Cube()) {
-                print_moves(scrambles[i], 9);
-                putchar(' ');
-                print_moves(moves, length);
-                putchar('\n');
-            }
-            TEST_CHECK(c == Cube());
-            TEST_CHECK(length <= 9);
-        }
-        return true;
-    });
+    test_solver<H48H11, 11 - 3, 8>();
+    test_solver<H48H0, 0, 8>();
 
     fprintf(stderr, "all tests passed\n");
 }
