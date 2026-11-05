@@ -177,10 +177,10 @@ class PruneTable {
         delete[] moves;
     }
 
-    static Table load()
+    static Table &init()
     {
         Coord::Sym::init();
-        Table table(max, 2);
+        static Table table(max, 2);
         FILE *fp;
         char filename[256];
         sprintf(filename, "data/%sb%ds%d.bin", coord_name<Coord>, Base, Shift);
@@ -196,7 +196,6 @@ class PruneTable {
             else
                 fill_dfs(table);
 #else
-            // TODO read / write tables to disk
             fill_dfs(table);
 #endif
             table.write(fp);
@@ -207,16 +206,15 @@ class PruneTable {
         return table;
     }
 
-    static const Table &shared()
-    {
-        static const Table table = load();
-        return table;
-    }
-
-    const Table &table = shared();
+    const Table &table = init();
 
 public:
     PruneTable() = default;
+
+    long long table_bytes() const
+    {
+        return table.size;
+    }
 
     int get(Cube c) const
     {

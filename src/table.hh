@@ -11,7 +11,11 @@ class Table {
     };
 
     static const int align = 16;
+
+public:
     long long size;
+
+private:
     std::unique_ptr<unsigned[], Free> a;
 
 public:

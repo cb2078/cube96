@@ -46,6 +46,7 @@ class SolverBase {
 public:
     virtual ~SolverBase() = default;
     virtual void solve(Cube c, move_t *moves, int &length) = 0;
+    virtual long long table_bytes() const = 0;
 };
 
 template <CSymCompCoord Coord, int Shift, int Base>
@@ -86,6 +87,11 @@ public:
     Solver() = default;
 
     ~Solver() override = default;
+
+    long long table_bytes() const override
+    {
+        return prune_table.table_bytes();
+    }
 
     void solve(Cube c, move_t *moves, int &length) override
     {

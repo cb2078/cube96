@@ -194,9 +194,11 @@ int main(int argc, char **argv)
     if (bench && bench_cubes)
         fprintf(stderr,
                 "bench: %d cubes, %fs, %d threads\n"
-                "bench: %f cubes/s/thread\n",
-                // TODO cubes/s/thread*GB
+                "bench: %f cubes/s/thread\n"
+                "bench: %f cubes/s/thread/GB\n",
                 bench_cubes, bench_time, threads,
-                bench_cubes / bench_time / threads);
+                bench_cubes / bench_time / threads,
+                bench_cubes / bench_time / threads
+                        / (solver->table_bytes() / 1e9));
     return 0;
 }
