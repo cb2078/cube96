@@ -10,6 +10,7 @@
 #include <limits.h>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <semaphore>
 #include <stdio.h>
 #include <stdlib.h>

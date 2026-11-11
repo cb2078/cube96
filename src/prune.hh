@@ -11,6 +11,9 @@
 
 template<CSymCompCoord Coord, int Base, int Shift>
 class PruneTable {
+    static constexpr long long max = Coord::max >> Shift;
+    static constexpr auto max_depth = Base + 4;
+
     // For a 2-but pruning table, a line of N bits, stores the pruning value of
     // (N-4)/2 coordinates in the form b+x, for some base b. The last 4 bits
     // stores the minimum pruning value for each of those coordinates.
@@ -18,6 +21,8 @@ class PruneTable {
     static constexpr auto line_bits = 1 << 6; // TODO experiment with this
     static constexpr auto line_bytes = line_bits / 8;
     static constexpr auto coords_per_line = (line_bits - 4) / 2;
+    static constexpr long long lines
+            = (max + coords_per_line - 1) / coords_per_line;
 
     static constexpr long long line(long long i)
     {
@@ -36,22 +41,33 @@ class PruneTable {
         return (line(i) + 1) * (line_bits / 2) - 2;
     }
 
-    static constexpr long long total_lines(long long max)
+    static int get_ext(long long i)
     {
-        return (max + coords_per_line - 1) / coords_per_line;
+        return table->get(2, line_ext(i));
     }
 
-    static constexpr auto max
-            = total_lines(Coord::max >> Shift) * line_bits / 2;
-    static constexpr auto max_depth = Base + 4;
+    static void set_ext(long long i, int x)
+    {
+        table->set(2, line_ext(i), x);
+    }
 
-    static void log_dist(Table &table)
+    static int get_min(long long i)
+    {
+        return table->get(4, line_min(i) / 2);
+    }
+
+    static void set_min(long long i, int x)
+    {
+        table->set_min(4, line_min(i) / 2, x);
+    }
+
+    static void log_dist()
     {
         if (!VERBOSE)
             return;
         long long dist[21] = { 0 }, sum = 0;
         for (long long i = 0; i < max; ++i)
-            dist[table.get(2, i)]++;
+            dist[get_ext(i)]++;
         for (int i = Base; i < max_depth; ++i) {
             LOG("%s[%d] = %lld", i < 10 ? " " : "", i, dist[i - Base]);
             if (i > Base)
@@ -104,24 +120,51 @@ class PruneTable {
 
     static void fill_bfs()
     {
-#if 0
-        set(Cube(), 0);
-        for (int depth=1; depth<=max_depth; depth++)
-            for (int i=0; i<max; i++) {
+        // store the depth%3 while generating the table up to Base; use 3 as the
+        // unvisited value
+        static_assert(Shift == 0);
+        for (int depth = 0; depth < max_depth - 1; depth++) {
+            auto val = [](int depth) {
+                return depth < Base ? depth % 3 : depth - Base;
+            };
+            auto mark = [&val](long long i, int depth) {
+                if (get_ext(i) != 3)
+                    return;
+                set_ext(i, val(depth));
+                set_min(i, depth);
+            };
+            switch (depth) {
+                case 0:
+                    mark(Coord::get(Cube()), 0);
+                    break;
+                case Base:
+                    for (long long i = 0; i < max; i++)
+                        if (get_ext(i) != 3)
+                            set_ext(i, 0);
+            }
+            for (long long i = 0; i < max; i++) {
+                if (get_ext(i) != val(depth))
+                    continue;
                 Cube c;
                 Coord::set(c, i);
-                if (get(c) == depth - 1) {
-                    Cube d = c;
-                    for (int s=0; s<NUM_SYMS; s++)
-                        // ...
+                for (int m = 0; m < 18; m++) {
+                    Cube x = c.move(m);
+                    mark(Coord::get(x), depth + 1);
+                    for (int s = 1; s < NUM_SYMS; s++) {
+                        if (!Coord::Sym::is_self_sym(x, s))
+                            continue;
+                        mark(Coord::get(x.sym(s)), depth + 1);
+                    }
                 }
+                print_completion(depth * max + i, (max_depth - 1) * max);
             }
-#else
-        std::unreachable();
-#endif
+        }
+        clear_stderr();
+        if (VERBOSE)
+            log_dist();
     }
 
-    static void fill_dfs(Table &table)
+    static void fill_dfs()
     {
 #ifdef NDEBUG
         int map_depth = 8;
@@ -143,7 +186,7 @@ class PruneTable {
                 for (int s = 0; s < NUM_SYMS; s++) {
                     if (!Coord::Sym::is_self_sym(c, s))
                         continue;
-                    set(table, c.sym(s), depth);
+                    set(c.sym(s), depth);
                 }
                 mutexes[eqv_class].unlock();
                 // prune children
@@ -173,66 +216,62 @@ class PruneTable {
         });
         clear_stderr();
         if (VERBOSE)
-            log_dist(table);
+            log_dist();
         delete[] moves;
     }
 
-    static Table &init()
+    static inline std::optional<Table> table;
+
+public:
+    static void init()
     {
+        if (table)
+            return;
         Coord::Sym::init();
-        static Table table(max, 2);
+        table.emplace(lines * line_bits / 2, 2);
         FILE *fp;
         char filename[256];
         sprintf(filename, "data/%sb%ds%d.bin", coord_name<Coord>, Base, Shift);
         // TODO this logic is used for both prune tables in sym coordinate, see
         // if there is a way to encapsulate it
         if (!NO_INPUT && (fp = fopen(filename, "rb"))) {
-            table.read(fp);
+            table->read(fp);
             LOG("read '%s'\n", filename);
         } else if ((fp = fopen(filename, "wb"))) {
-#if 0
-            if (Shift == 0)
+            if constexpr (Shift == 0)
                 fill_bfs();
             else
-                fill_dfs(table);
-#else
-            fill_dfs(table);
-#endif
-            table.write(fp);
+                fill_dfs();
+            table->write(fp);
             LOG("wrote '%s'\n", filename);
         } else
             ERROR("couldn't write '%s'\n", filename);
         fclose(fp);
-        return table;
     }
 
-    const Table &table = init();
-
-public:
-    PruneTable() = default;
-
-    long long table_bytes() const
+    static long long table_bytes()
     {
-        return table.size;
+        return table->size;
     }
 
-    int get(Cube c) const
+    static int get(Cube c)
     {
         long long i = Coord::get(c) >> Shift;
-        long long j = line_ext(i);
-        long long k = line_min(i);
-        int r = table.get(2, j);
-        return r ? r + Base : table.get(4, k / 2);
+        int r = get_ext(i);
+        return r ? r + Base : get_min(i);
     }
 
 private:
-    static void set(Table &table, Cube c, int depth)
+    static void set_index(long long i, int depth)
     {
         int v = std::max(depth - Base, 0);
-        long long i = Coord::get(c) >> Shift;
-        long long j = line_ext(i);
-        long long k = line_min(i);
-        table.set_min(2, j, v);
-        table.set_min(4, k / 2, depth);
+        if (get_ext(i) > v)
+            set_ext(i, v);
+        set_min(i, depth);
+    }
+
+    static void set(Cube c, int depth)
+    {
+        set_index(Coord::get(c) >> Shift, depth);
     }
 };

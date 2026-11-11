@@ -87,10 +87,19 @@ struct SymCoord {
         Raw::set(c, to_rep[r]);
     }
 
+    /*
+     * TODO
+     * rename classes to orbits
+     * rename self_syms to stabalisers
+     * rename is_self_sym to fixes
+     * rename info[r].sym to info[r].canon_sym
+     * sym coord deduplication
+     */
     static constexpr auto classes = _classes;
     static inline struct SymInfo {
         using T = unsigned;
         static constexpr int width = std::bit_width((unsigned)NUM_SYMS);
+        // TODO can this be made as small as possible by
         T eqv_class : sizeof(T) * 8 - width;
         T sym : width;
     } *info = nullptr;

@@ -51,7 +51,7 @@ public:
 
 template<CSymCompCoord Coord, int Base, int Shift = 0>
 class Solver : public SolverBase {
-    PruneTable<Coord, Base, Shift> prune_table;
+    using Prune = PruneTable<Coord, Base, Shift>;
 
     int search(move_t *moves, Cube c, int move, int depth, int max_depth)
     {
@@ -61,7 +61,7 @@ class Solver : public SolverBase {
                         int carry) -> int {
             if (c == Cube())
                 return 0;
-            int h = std::max(prune_table.get(c), prune_table.get(d));
+            int h = std::max(Prune::get(c), Prune::get(d));
             if (!h)
                 h = 1;
             h = std::max(h, carry);
@@ -84,13 +84,16 @@ class Solver : public SolverBase {
     }
 
 public:
-    Solver() = default;
+    Solver()
+    {
+        Prune::init();
+    }
 
     ~Solver() override = default;
 
     long long table_bytes() const override
     {
-        return prune_table.table_bytes();
+        return Prune::table_bytes();
     }
 
     void solve(Cube c, move_t *moves, int &length) override
