@@ -124,15 +124,17 @@ class PruneTable {
         // store the depth%3 while generating the table up to Base; use 3 as the
         // unvisited value
         static_assert(Shift == 0);
+        long long count = 0;
         for (int depth = 0; depth < max_depth - 1; depth++) {
             auto val = [](int depth) {
                 return depth < Base ? depth % 3 : depth - Base;
             };
-            auto mark = [&val](long long i, int depth) {
+            auto mark = [&](long long i, int depth) {
                 if (get_ext(i) != 3)
                     return;
                 set_ext(i, val(depth));
                 set_min(i, depth);
+                count++;
             };
             switch (depth) {
                 case 0:
@@ -143,20 +145,25 @@ class PruneTable {
                         if (get_ext(i) != 3)
                             set_ext(i, 0);
             }
+            auto backsearch = depth >= Base && 2 * count > max;
             for (long long i = 0; i < max; i++) {
-                if (get_ext(i) != val(depth))
+                if (get_ext(i) != (backsearch ? 3 : val(depth)))
                     continue;
                 Cube c;
                 Coord::set(c, i);
-                for (int m = 0; m < 18; m++) {
-                    Cube x = c.move(m);
-                    mark(Coord::get(x), depth + 1);
-                    for (long long mask = Coord::Sym::stabiliser(x) & ~1ll;
-                            mask; mask &= mask - 1) {
-                        int s = std::countr_zero((unsigned long long)mask);
-                        mark(Coord::get(x.sym(s)), depth + 1);
+                for (int m = 0; m < 18; m++)
+                    if (!backsearch) {
+                        Cube d = c.move(m);
+                        mark(Coord::get(d), depth + 1);
+                        for (long long mask = Coord::Sym::stabiliser(d) & ~1ll;
+                                mask; mask &= mask - 1) {
+                            int s = std::countr_zero((unsigned long long)mask);
+                            mark(Coord::get(d.sym(s)), depth + 1);
+                        }
+                    } else if (get_ext(Coord::get(c.move(m))) == val(depth)) {
+                        mark(i, depth + 1);
+                        break;
                     }
-                }
                 print_completion(depth * max + i, (max_depth - 1) * max);
             }
         }
