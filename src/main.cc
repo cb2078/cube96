@@ -131,6 +131,12 @@ int main(int argc, char **argv)
     Pool pool(threads);
     gpool = &pool;
 
+    // don't create a solver if running tests
+    if (tests) {
+        run_tests();
+        return 0;
+    }
+
     auto make_solver = [&]() -> std::unique_ptr<SolverBase> {
         switch (variant) {
             case 0:
@@ -176,9 +182,7 @@ int main(int argc, char **argv)
             solver->solve(cube, moves, length);
     };
 
-    if (tests)
-        run_tests();
-    else if (NO_INPUT)
+    if (NO_INPUT)
         ;
     else if (!length) {
         char buf[256];
