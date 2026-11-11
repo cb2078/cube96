@@ -70,12 +70,12 @@ struct CompCoord<Head, Tails...> {
     }
 };
 
-template<int _classes, CRawCoord _Raw>
+template<int _orbits, CRawCoord _Raw>
 struct SymCoord {
     using Raw = _Raw;
 
     static constexpr auto type = CoordType::SYM;
-    static constexpr auto max = _classes;
+    static constexpr auto max = _orbits;
 
     static long long get(Cube c)
     {
@@ -87,29 +87,22 @@ struct SymCoord {
         Raw::set(c, to_rep[r]);
     }
 
-    /*
-     * TODO
-     * rename classes to orbits
-     * rename self_syms to stabalisers
-     * rename is_self_sym to fixes
-     * rename info[r].sym to info[r].canon_sym
-     * sym coord deduplication
-     */
-    static constexpr auto classes = _classes;
+    // TODO sym coord deduplication
+    static constexpr auto orbits = _orbits;
     static inline struct SymInfo {
         using T = unsigned;
         static constexpr int width = std::bit_width((unsigned)NUM_SYMS);
         // TODO can this be made as small as possible by
         T eqv_class : sizeof(T) * 8 - width;
-        T sym : width;
+        T canon_sym : width;
     } *info = nullptr;
     static_assert(sizeof(*info) == sizeof(unsigned));
     static inline int *to_rep = nullptr;
-    static inline long long *self_syms = nullptr;
+    static inline long long *stabilisers = nullptr;
 
-    static bool is_self_sym(Cube c, int s)
+    static long long stabiliser(Cube c)
     {
-        return self_syms[Raw::get(c)] >> s & 1;
+        return stabilisers[Raw::get(c)];
     }
 
     static void init()
@@ -122,18 +115,18 @@ struct SymCoord {
         char filename[256];
         sprintf(filename, "data/%s.sym.bin", coord_name<Raw>);
         info = (decltype(info))malloc(sizeof(*info) * Raw::max);
-        to_rep = (int *)malloc(sizeof(int) * classes);
-        self_syms = (long long *)malloc(sizeof(long long) * Raw::max);
+        to_rep = (int *)malloc(sizeof(int) * orbits);
+        stabilisers = (long long *)malloc(sizeof(long long) * Raw::max);
         if (!NO_INPUT && (fp = fopen(filename, "rb"))) {
             fread(info, sizeof(*info), Raw::max, fp);
-            fread(to_rep, sizeof(int), classes, fp);
-            fread(self_syms, sizeof(long long), Raw::max, fp);
+            fread(to_rep, sizeof(int), orbits, fp);
+            fread(stabilisers, sizeof(long long), Raw::max, fp);
             LOG("read '%s'\n", filename);
         } else if ((fp = fopen(filename, "wb"))) {
             fill_sym_table();
             fwrite(info, sizeof(*info), Raw::max, fp);
-            fwrite(to_rep, sizeof(int), classes, fp);
-            fwrite(self_syms, sizeof(long long), Raw::max, fp);
+            fwrite(to_rep, sizeof(int), orbits, fp);
+            fwrite(stabilisers, sizeof(long long), Raw::max, fp);
             LOG("wrote '%s'\n", filename);
         } else
             ERROR("couldn't write '%s'\n", filename);
@@ -148,7 +141,7 @@ private:
             Raw::set(c, i);
             for (int s = 0; s < NUM_SYMS; s++) {
                 long long k = Raw::get(c.sym(s));
-                self_syms[i] |= (long long)(i == k) << s % NUM_SYMS;
+                stabilisers[i] |= (long long)(i == k) << s % NUM_SYMS;
             }
             print_completion(i, Raw::max);
         }
@@ -165,14 +158,14 @@ private:
                 if (s != 0 && k == i)
                     continue;
                 info[k].eqv_class = eqv_class;
-                info[k].sym = inv_sym[s];
+                info[k].canon_sym = inv_sym[s];
             }
             to_rep[eqv_class++] = i;
             print_completion(i, Raw::max);
         }
         clear_stderr();
-        LOG("%s classes=%d\n", coord_name<Raw>, eqv_class);
-        ASSERT(eqv_class = classes);
+        LOG("%s orbits=%d\n", coord_name<Raw>, eqv_class);
+        ASSERT(eqv_class == orbits);
     }
 };
 
@@ -182,12 +175,12 @@ struct SymCompCoord {
     using Sym = _Sym;
 
     static constexpr auto type = CoordType::SYM_COMP;
-    static constexpr auto max = Sym::classes * Raw::max;
+    static constexpr auto max = Sym::orbits * Raw::max;
 
     static long long get(Cube c)
     {
         long long r = Sym::Raw::get(c);
-        c = c.sym(Sym::info[r].sym);
+        c = c.sym(Sym::info[r].canon_sym);
         r = Sym::info[r].eqv_class;
         return r * Raw::max + Raw::get(c);
     }
