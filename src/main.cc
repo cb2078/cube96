@@ -35,7 +35,7 @@ int main(int argc, char **argv)
 
     move_t moves[256];
     Cube c;
-    int bench = 0, length = 0, threads = 4, tests = 0, variant = 3;
+    int bench = 0, length = 0, threads = 4, tests = 0, variant = 0;
     double bench_time = 0;
     int bench_cubes = 0;
 
@@ -134,7 +134,7 @@ int main(int argc, char **argv)
     auto make_solver = [&]() -> std::unique_ptr<SolverBase> {
         switch (variant) {
             case 0:
-                return std::make_unique<Solver<H48H11, 8, 11>>();
+                return std::make_unique<Solver<H48H0, 8, 0>>();
             case 1:
                 return std::make_unique<Solver<H48H11, 8, 10>>();
             case 2:
