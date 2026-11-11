@@ -91,6 +91,7 @@ class PruneTable {
                         Cube c;
                         Coord::set(c, map.key(i));
                         c = c.move(m);
+                        // TODO rename stabiliser to stabiliers
                         for (long long mask = Coord::Sym::stabiliser(c); mask;
                                 mask &= mask - 1) {
                             int s = std::countr_zero((unsigned long long)mask);
@@ -262,16 +263,12 @@ public:
     }
 
 private:
-    static void set_index(long long i, int depth)
+    static void set(Cube c, int depth)
     {
+        long long i = Coord::get(c) >> Shift;
         int v = std::max(depth - Base, 0);
         if (get_ext(i) > v)
             set_ext(i, v);
         set_min(i, depth);
-    }
-
-    static void set(Cube c, int depth)
-    {
-        set_index(Coord::get(c) >> Shift, depth);
     }
 };
