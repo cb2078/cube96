@@ -63,4 +63,17 @@ public:
         if (get(bits, i) > x)
             set(bits, i, x);
     }
+
+    void prefetch(int bits, long long i) const
+    {
+        int divisor = sizeof(unsigned) * 8 / bits;
+        const void *p = &a[i / divisor];
+        // Non-temporal, matching nissy: the prune tables are much larger than
+        // the cache, so there is no point evicting hotter lines for them.
+#if defined(__GNUC__) || defined(__clang__)
+        __builtin_prefetch(p, 0, 0);
+#else
+        _mm_prefetch(static_cast<const char *>(p), _MM_HINT_NTA);
+#endif
+    }
 };

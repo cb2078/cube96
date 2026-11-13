@@ -56,30 +56,97 @@ class Solver : public SolverBase {
     int search(move_t *moves, Cube c, int move, int depth, int max_depth)
     {
         int min_f = INT_MAX;
-        // TODO is parent->child pathmax better than parent<->child pathmax?
-        int h = [&](this auto &&self, Cube c, Cube d, int move, int depth,
-                        int carry) -> int {
+        // TODO micro threading
+        // TODO why does clang format look like this?
+        auto dfs = [&](this auto &&self, Cube c, Cube d, int move, int depth,
+                           int h) -> int {
             if (c == Cube())
                 return 0;
-            int h = std::max(Prune::get(c), Prune::get(d));
             if (!h)
                 h = 1;
-            h = std::max(h, carry);
             if (int f = h + depth; f > max_depth) {
                 min_f = std::min(min_f, f);
                 return h;
             }
-            FOREACH_MOVE(move, {
-                moves[depth] = m;
-                int ch = self(c.move(m), d.pre_move(m), m, depth + 1, h - 1);
+            // initialise child array
+            struct Child {
+                struct {
+                    Cube cube;
+                    long long i;
+                    int h;
+                } normal, inverse;
+                move_t move;
+                bool skip;
+            } children[NUM_FACE_TURNS] { };
+            for (int m = 0; m < NUM_FACE_TURNS; m++) {
+                Child &child = children[m];
+                // TODO use move mask here
+                if (move != EMPTY_MOVE && prune_move(move, m)) {
+                    child.skip = 1;
+                    continue;
+                }
+                child.move = m;
+                child.normal.cube = c.move(m);
+                child.inverse.cube = d.pre_move(m);
+            }
+            if (depth + Base + 3 < max_depth)
+                goto recurse;
+            // prefetch inverse
+            for (Child &child : children) {
+                if (child.skip)
+                    continue;
+                child.inverse.i = Prune::index(child.inverse.cube);
+                Prune::prefetch(child.inverse.i);
+            }
+            // lookup inverse; prefetch normal
+            for (Child &child : children) {
+                if (child.skip)
+                    continue;
+                child.inverse.h = Prune::lookup(child.inverse.i);
+                h = std::max(h, child.inverse.h - 1);
+                if (int f = depth + 1 + child.inverse.h; f > max_depth) {
+                    child.skip = true;
+                    min_f = std::min(min_f, f);
+                    if (depth + h > max_depth)
+                        return h;
+                    continue;
+                }
+                child.normal.i = Prune::index(child.normal.cube);
+                Prune::prefetch(child.normal.i);
+            }
+            // lookup normal
+            for (Child &child : children) {
+                if (child.skip)
+                    continue;
+                child.normal.h = Prune::lookup(child.normal.i);
+                h = std::max(h, child.normal.h - 1);
+                if (int f = depth + 1 + child.normal.h; f > max_depth) {
+                    child.skip = true;
+                    min_f = std::min(min_f, f);
+                    if (depth + h > max_depth)
+                        return h;
+                    continue;
+                }
+            }
+        recurse:
+            for (const Child &child : children) {
+                if (child.skip)
+                    continue;
+                moves[depth] = child.move;
+                int ch = self(child.normal.cube, child.inverse.cube, child.move,
+                        depth + 1,
+                        std::max({ child.normal.h, child.inverse.h, h - 1 }));
                 if (!ch)
                     return 0;
                 h = std::max(h, ch - 1);
-            });
-            if (h + depth > max_depth)
-                min_f = std::min(min_f, h + depth);
+            }
+            if (int f = h + depth; f > max_depth)
+                min_f = std::min(min_f, f);
             return h;
-        }(c, ~c, move, depth, 0);
+        };
+        int h = dfs(c, ~c, move, depth,
+                std::max(Prune::lookup(Prune::index(c)),
+                        Prune::lookup(Prune::index(~c))));
         return h ? min_f - max_depth : 0;
     }
 

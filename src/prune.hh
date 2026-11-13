@@ -264,7 +264,24 @@ public:
 
     static int get(Cube c)
     {
-        long long i = Coord::get(c) >> Shift;
+        return lookup(index(c));
+    }
+
+    static long long index(Cube c)
+    {
+        return Coord::get(c) >> Shift;
+    }
+
+    static void prefetch(long long i)
+    {
+        // the line minimum is stored in the word next to the last entry of the
+        // line, so this also pulls it into cache (both are 32-bit words, which
+        // cannot straddle a 64-byte cache line)
+        table->prefetch(2, line_ext(i));
+    }
+
+    static int lookup(long long i)
+    {
         int r = get_ext(i);
         return r ? r + Base : get_min(i);
     }
