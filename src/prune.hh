@@ -82,12 +82,17 @@ class PruneTable {
 
     static void fill_map(Map &map, move_t *moves, int map_depth)
     {
-        map.set(Coord::get(Cube()), 0);
-        int count = 1;
+        int count = 0;
+        auto mark = [&](long long i, int depth, int move) -> void {
+            map.set(i, depth);
+            moves[map.index(i)] = move;
+            count++;
+        };
+        mark(Coord::get(Cube()), 0, EMPTY_MOVE);
         for (int depth = 1; depth <= map_depth; depth++)
             for (long long i = 0; i < map.capacity; i++) {
                 if (map.val(i) == depth - 1)
-                    for (int m = 0; m < 18; m++) {
+                    for (int m = 0; m < NUM_MOVES; m++) {
                         Cube c;
                         Coord::set(c, map.key(i));
                         c = c.move(m);
@@ -100,14 +105,11 @@ class PruneTable {
                             // TODO contains function for map?
                             if (map.get(k) != map.val_mask)
                                 continue;
-                            map.set(k, depth);
                             // transform the move by the symmetry
                             int move = sym_moves[s][m];
-                            // TODO can clang format not break these?
                             int sym = Coord::Sym::info[Coord::Sym::Raw::get(d)]
                                               .canon_sym;
-                            moves[map.index(k)] = sym_moves[sym][move];
-                            count++;
+                            mark(k, depth, sym_moves[sym][move]);
                         }
                     }
                 if ((i + map.capacity * (depth - 1))
@@ -181,7 +183,7 @@ class PruneTable {
 #endif
         Map map(23, map_depth);
         move_t *moves = new move_t[map.capacity];
-        memset(moves, 0xff, sizeof(move_t) * map.capacity);
+        memset(moves, EMPTY_MOVE, sizeof(move_t) * map.capacity);
         fill_map(map, moves, map_depth);
         std::mutex mutexes[Coord::Sym::orbits];
         std::atomic<int> start = 0;
@@ -191,9 +193,9 @@ class PruneTable {
                 // visit the position
                 int eqv_class = Coord::Sym::get(c);
                 mutexes[eqv_class].lock();
-                for (long long mask = Coord::Sym::stabiliser(c); mask;
+                for (unsigned long long mask = Coord::Sym::stabiliser(c); mask;
                         mask &= mask - 1) {
-                    int s = std::countr_zero((unsigned long long)mask);
+                    int s = std::countr_zero(mask);
                     set(c.sym(s), depth);
                 }
                 mutexes[eqv_class].unlock();
@@ -202,7 +204,10 @@ class PruneTable {
                         || depth >= Base + 2 || v != map.val_mask && depth > v)
                     return;
                 // search children
-                FOREACH_MOVE(move, self(c.move(m), m, depth + 1));
+                for (unsigned mask = next_moves[move]; mask; mask &= mask - 1) {
+                    move_t m = std::countr_zero(mask);
+                    self(c.move(m), m, depth + 1);
+                }
             };
             for (int i = std::atomic_fetch_add(&start, 1); i < map.capacity;
                     i += gpool->length) {
@@ -210,8 +215,7 @@ class PruneTable {
                     Cube c;
                     Coord::set(c, map.key(i));
                     int move = moves[i], depth = map.val(i);
-                    ASSERT(depth == 0 || move != EMPTY_MOVE);
-                    if (move_side(move) > 0) {
+                    if (depth > 0 && move_side(move) > 0) {
                         int s = 11;
                         c = c.sym(s);
                         move = sym_moves[s][move];

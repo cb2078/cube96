@@ -29,10 +29,12 @@ public:
                 return;
             }
             int shift = 8 * depth;
-            FOREACH_MOVE(move, {
+            // TODO use proper types
+            for (unsigned mask = next_moves[move]; mask; mask &= mask - 1) {
+                move_t m = std::countr_zero(mask);
                 path = path & ~(0xffu << shift) | (unsigned)m << shift;
                 self(c.move(m), m, depth + 1);
-            });
+            }
         }(c, EMPTY_MOVE, 0);
     }
 
@@ -57,7 +59,6 @@ class Solver : public SolverBase {
     {
         int min_f = INT_MAX;
         // TODO micro threading
-        // TODO why does clang format look like this?
         auto dfs = [&](this auto &&self, Cube c, Cube d, int move, int depth,
                            int h) -> int {
             if (c == Cube())
@@ -76,15 +77,12 @@ class Solver : public SolverBase {
                     int h;
                 } normal, inverse;
                 move_t move;
-                bool skip;
-            } children[NUM_FACE_TURNS] { };
-            for (int m = 0; m < NUM_FACE_TURNS; m++) {
+                bool skip = true;
+            } children[NUM_MOVES] { };
+            for (unsigned mask = next_moves[move]; mask; mask &= mask - 1) {
+                move_t m = std::countr_zero(mask);
                 Child &child = children[m];
-                // TODO use move mask here
-                if (move != EMPTY_MOVE && prune_move(move, m)) {
-                    child.skip = 1;
-                    continue;
-                }
+                child.skip = false;
                 child.move = m;
                 child.normal.cube = c.move(m);
                 child.inverse.cube = d.pre_move(m);

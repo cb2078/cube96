@@ -90,7 +90,7 @@ public:
         for (;;) {
             if (i == argc)
                 return false;
-            if (j != (long long)strlen(argv[i]))
+            if (j != (int)strlen(argv[i]))
                 break;
             ++i, j = 0;
         }
