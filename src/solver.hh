@@ -5,6 +5,11 @@
 #include "moves.hh"
 #include "prune.hh"
 
+#define COUNT_NODES 0
+
+// NOTE this is not thread safe
+static inline long long g_nodes = 0;
+
 class SearchQueue {
 public:
     static constexpr int depth = 4;
@@ -60,7 +65,9 @@ class Solver : public SolverBase {
         int min_f = INT_MAX;
         // TODO micro threading
         auto dfs = [&](this auto &&self, Cube c, Cube d, int move, int depth,
-                           int h) -> int {
+                           int h, bool in_H) -> int {
+            if constexpr (COUNT_NODES)
+                g_nodes++;
             if (c == Cube())
                 return 0;
             if (!h)
@@ -78,10 +85,19 @@ class Solver : public SolverBase {
                 } normal, inverse;
                 move_t move;
                 bool skip = true;
+                bool in_H = false;
             } children[NUM_MOVES] { };
             for (unsigned mask = next_moves[move]; mask; mask &= mask - 1) {
                 move_t m = std::countr_zero(mask);
                 Child &child = children[m];
+                // the shortest canonical sequence to exit and re-enter H is 5
+                // moves: U D R2 U D
+                if (in_H && move_amount(m) != 2) {
+                    if (int f = depth + 5; f > max_depth) {
+                        min_f = std::min(min_f, f);
+                        continue;
+                    }
+                }
                 child.skip = false;
                 child.move = m;
                 child.normal.cube = c.move(m);
@@ -89,11 +105,13 @@ class Solver : public SolverBase {
             }
             if (depth + Base + 3 < max_depth)
                 goto recurse;
-            // prefetch inverse
+            // prefetch inverse; note whether the child is in H
             for (Child &child : children) {
                 if (child.skip)
                     continue;
-                child.inverse.i = Prune::index(child.inverse.cube);
+                long long k = Coord::get(child.inverse.cube);
+                child.in_H = !k;
+                child.inverse.i = k >> Shift;
                 Prune::prefetch(child.inverse.i);
             }
             // lookup inverse; prefetch normal
@@ -133,7 +151,8 @@ class Solver : public SolverBase {
                 moves[depth] = child.move;
                 int ch = self(child.normal.cube, child.inverse.cube, child.move,
                         depth + 1,
-                        std::max({ child.normal.h, child.inverse.h, h - 1 }));
+                        std::max({ child.normal.h, child.inverse.h, h - 1 }),
+                        child.in_H);
                 if (!ch)
                     return 0;
                 h = std::max(h, ch - 1);
@@ -142,9 +161,10 @@ class Solver : public SolverBase {
                 min_f = std::min(min_f, f);
             return h;
         };
-        int h = dfs(c, ~c, move, depth,
-                std::max(Prune::lookup(Prune::index(c)),
-                        Prune::lookup(Prune::index(~c))));
+        long long k = Coord::get(c);
+        int h = std::max(
+                Prune::lookup(k >> Shift), Prune::lookup(Prune::index(~c)));
+        h = dfs(c, ~c, move, depth, h, !k);
         return h ? min_f - max_depth : 0;
     }
 

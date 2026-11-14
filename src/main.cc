@@ -195,7 +195,7 @@ int main(int argc, char **argv)
         solve_timed(c);
         print_moves(moves, length), putchar('\n');
     }
-    if (bench && bench_cubes)
+    if (bench && bench_cubes) {
         fprintf(stderr,
                 "bench: %d cubes, %fs, %d threads\n"
                 "bench: %f cubes/s/thread\n"
@@ -204,5 +204,9 @@ int main(int argc, char **argv)
                 bench_cubes / bench_time / threads,
                 bench_cubes / bench_time / threads
                         / (solver->table_bytes() / 1e9));
+        if (COUNT_NODES)
+            fprintf(stderr, "bench: %fnodes/cube\n",
+                    (double)g_nodes / bench_cubes);
+    }
     return 0;
 }
