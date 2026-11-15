@@ -11,6 +11,7 @@
 #include <memory>
 #include <mutex>
 #include <optional>
+#include <queue>
 #include <semaphore>
 #include <stdio.h>
 #include <stdlib.h>

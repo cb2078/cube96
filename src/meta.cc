@@ -59,34 +59,37 @@ void write_get_cube(Cube *cubes, int n, const char *name, char *fmt(int))
     fprintf(fp, "};\n");
 }
 
-void write_1d_array(long long *a, int n, const char *name)
+template<typename T, int n>
+void write_1d_array(T (&a)[n], const char *type, const char *name)
 {
-    fprintf(fp, "constexpr long long %s[] = {", name);
+    fprintf(fp, "constexpr %s %s[] = {", type, name);
     for (int i = 0; i < n; i++)
         fprintf(fp, "%s%lld", i ? ", " : "", a[i]);
     fprintf(fp, "};\n");
 }
 
-void write_2d_array(long long *a, int n, int k, const char *name)
+template<typename T, int n, int k>
+void write_2d_array(T (&a)[n][k], const char *type, const char *name)
 {
     std::vector<int> widths(k);
     for (int j = 0; j < k; j++) {
         int mx = 0;
-        char buf[13];
+        char buf[255];
         for (int i = 0; i < n; i++) {
-            snprintf(buf, LENGTH(buf), "%lld", a[i * k + j]);
+            snprintf(buf, LENGTH(buf), "%lld", (long long)a[i][j]);
             mx = std::max(mx, (int)strlen(buf));
         }
         widths[j] = mx;
     }
     fprintf(fp,
             "\n"
-            "constexpr long long %s[][%d] = {\n",
-            name, k);
+            "constexpr %s %s[][%d] = {\n",
+            type, name, k);
     for (int i = 0; i < n; i++) {
         fprintf(fp, "    {");
         for (int j = 0; j < k; j++)
-            fprintf(fp, "%s%*lld", j ? ", " : "", widths[j], a[i * k + j]);
+            fprintf(fp, "%s%*lld", j ? ", " : "", widths[j],
+                    (long long)a[i][j]);
         fprintf(fp, "},\n");
     }
     fprintf(fp, "};\n");
@@ -147,44 +150,44 @@ int main(void)
             "#include \"cube.hh\"\n"
             "#include \"moves.hh\"\n");
 
-    // move table
+    // move cubes
 
-    Cube move_table[18];
-    move_table[0] = u;
-    move_table[3] = f2 * u * f2;
+    Cube move_cubes[NUM_MOVES];
+    move_cubes[0] = u;
+    move_cubes[3] = f2 * u * f2;
     for (int i = 1; i < 3; ++i)
-        move_table[i] = urf3_i * move_table[i - 1] * urf3;
+        move_cubes[i] = urf3_i * move_cubes[i - 1] * urf3;
     for (int i = 4; i < 6; ++i)
-        move_table[i] = urf3_i * move_table[i - 1] * urf3;
+        move_cubes[i] = urf3_i * move_cubes[i - 1] * urf3;
     for (int i = 6; i < 12; ++i)
-        move_table[i] = move_table[i - 6] * move_table[i - 6];
-    for (int i = 12; i < 18; ++i)
-        move_table[i] = move_table[i - 6] * move_table[i - 12];
-    write_get_cube(move_table, LENGTH(move_table), "move", to_move_str);
+        move_cubes[i] = move_cubes[i - 6] * move_cubes[i - 6];
+    for (int i = 12; i < NUM_MOVES; ++i)
+        move_cubes[i] = move_cubes[i - 6] * move_cubes[i - 12];
+    write_get_cube(move_cubes, LENGTH(move_cubes), "move", to_move_str);
 
-    // sym table
+    // sym cubes
 
-    Cube sym_table[48];
-    sym_table[1] = rl2;
+    Cube sym_cubes[NUM_SYMS];
+    sym_cubes[1] = rl2;
     for (int i = 2; i < 4; ++i)
-        sym_table[i] = f2 * sym_table[i - 2];
+        sym_cubes[i] = f2 * sym_cubes[i - 2];
     for (int i = 4; i < 16; ++i)
-        sym_table[i] = u4 * sym_table[i - 4];
-    for (int i = 16; i < 48; ++i)
-        sym_table[i] = urf3 * sym_table[i - 16];
-    write_get_cube(sym_table, LENGTH(sym_table), "sym", to_str);
+        sym_cubes[i] = u4 * sym_cubes[i - 4];
+    for (int i = 16; i < NUM_SYMS; ++i)
+        sym_cubes[i] = urf3 * sym_cubes[i - 16];
+    write_get_cube(sym_cubes, LENGTH(sym_cubes), "sym", to_str);
+    write_separator();
 
     // sym inverses
 
-    int inv_sym[48];
-    for (int i = 0; i < 48; ++i)
-        for (int j = i; j < 48; j += 2)
-            if (Cube::compose(sym_table[i], sym_table[j], j % 2) == Cube { }) {
+    int inv_sym[NUM_SYMS];
+    for (int i = 0; i < NUM_SYMS; ++i)
+        for (int j = i; j < NUM_SYMS; j += 2)
+            if (Cube::compose(sym_cubes[i], sym_cubes[j], j % 2) == Cube { }) {
                 inv_sym[i] = j;
                 inv_sym[j] = i;
                 break;
             }
-    write_separator();
     fprintf(fp,
             "\n"
             "constexpr int inv_sym[] = {\n");
@@ -192,25 +195,49 @@ int main(void)
         for (int i = 0; i < 3; i++) {
             fprintf(fp, "    ");
             for (int j = 0; j < 16; j++)
-                fprintf(fp, "%2d, ", inv_sym[i * 16 + j] + k * 48);
+                fprintf(fp, "%2d, ", inv_sym[i * 16 + j] + k * NUM_SYMS);
             fprintf(fp, "\n");
         }
     fprintf(fp,
             "};\n"
             "\n");
 
+    // sym table
+
+    int sym_table[NUM_SYMS][NUM_SYMS];
+    for (int i = 0; i < NUM_SYMS; i++)
+        for (int j = 0; j < NUM_SYMS; j++) {
+            Cube c = Cube::compose(sym_cubes[i], sym_cubes[j], i & 1);
+            for (int k = 0; k < NUM_SYMS; k++)
+                if (c == sym_cubes[k]) {
+                    sym_table[i][j] = k;
+                    break;
+                }
+        }
+    // TODO is it worth making some of these arrays use smaller types
+    write_2d_array(sym_table, "int", "sym_table");
+
+    // sym conjugates
+
+    int sym_conjugate[NUM_SYMS][NUM_SYMS];
+    for (int i = 0; i < NUM_SYMS; i++)
+        for (int j = 0; j < NUM_SYMS; j++)
+            // conjugate i by j: ~j * i * j
+            sym_conjugate[i][j] = sym_table[inv_sym[j]][sym_table[i][j]];
+    write_2d_array(sym_conjugate, "int", "sym_conjugate");
+
     // symmetries of moves
 
-    fprintf(fp, "constexpr int sym_moves[48][18] = {\n");
-    for (int i = 0; i < 48; i++) {
+    fprintf(fp, "constexpr int sym_moves[NUM_SYMS][NUM_MOVES] = {\n");
+    for (int i = 0; i < NUM_SYMS; i++) {
         fprintf(fp, "    {");
-        for (int j = 0; j < 18; j++) {
+        for (int j = 0; j < NUM_MOVES; j++) {
             if (j)
                 fprintf(fp, ", ");
             Cube c = Cube::compose_3(
-                    sym_table[inv_sym[i]], move_table[j], sym_table[i], i & 1);
-            for (int k = 0; k < 18; k++)
-                if (c == move_table[k]) {
+                    sym_cubes[inv_sym[i]], move_cubes[j], sym_cubes[i], i & 1);
+            for (int k = 0; k < NUM_MOVES; k++)
+                if (c == move_cubes[k]) {
                     fprintf(fp, "%2s", to_move_str(k));
                     goto next;
                 }
@@ -229,31 +256,31 @@ int main(void)
     long long pow2[NUM_EDGES];
     for (int i = 0; i < LENGTH(pow2); i++)
         pow2[i] = 1ll << i;
-    write_1d_array(pow2, LENGTH(pow2), "pow2");
+    write_1d_array(pow2, "long long", "pow2");
 
     long long pow3[NUM_CORNERS];
     for (int i = 0, x = 1; i < LENGTH(pow3); i++, x *= 3)
         pow3[i] = x;
-    write_1d_array(pow3, LENGTH(pow3), "pow3");
+    write_1d_array(pow3, "long long", "pow3");
 
     long long fact[NUM_EDGES + 1];
     for (long long i = 0, x = 1; i < LENGTH(fact); i++, x *= i)
         fact[i] = x;
-    write_1d_array(fact, LENGTH(fact), "fact");
+    write_1d_array(fact, "long long", "fact");
 
     for (int i = 0; i < NUM_EDGES + 1; i++)
         pick[i][0] = 1;
     for (int i = 1; i < NUM_EDGES + 1; i++)
         for (int j = 1; j < NUM_EDGES + 1; j++)
             pick[i][j] = i * pick[i - 1][j - 1];
-    write_2d_array((long long *)pick, NUM_EDGES + 1, NUM_EDGES + 1, "pick");
+    write_2d_array(pick, "long long", "pick");
 
     for (int i = 0; i < NUM_EDGES + 1; i++)
         choose[i][0] = 1;
     for (int i = 1; i < NUM_EDGES + 1; i++)
         for (int j = 1; j < NUM_EDGES + 1; j++)
             choose[i][j] = choose[i - 1][j - 1] + choose[i - 1][j];
-    write_2d_array((long long *)choose, NUM_EDGES + 1, NUM_EDGES + 1, "choose");
+    write_2d_array(choose, "long long", "choose");
 
     // rank / unrank
 

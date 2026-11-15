@@ -5,7 +5,7 @@
 #include "moves.hh"
 #include "prune.hh"
 
-#define COUNT_NODES 0
+#define COUNT_NODES 1
 
 // NOTE this is not thread safe
 static inline long long g_nodes = 0;
@@ -64,6 +64,7 @@ class Solver : public SolverBase {
     {
         int min_f = INT_MAX;
         // TODO micro threading
+        // TODO extra checks to skip recalculating coordinate
         auto dfs = [&](this auto &&self, Cube c, Cube d, int move, int depth,
                            int h, int h_inv, bool in_H) -> int {
             if constexpr (COUNT_NODES)

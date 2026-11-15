@@ -3,6 +3,7 @@
 #include "cube.hh"
 #include "data.hh"
 #include "main.hh"
+#include "moves.hh"
 
 template<class>
 inline const char *coord_name;
@@ -91,12 +92,13 @@ struct SymCoord {
     static constexpr auto orbits = _orbits;
     static inline struct SymInfo {
         using T = unsigned;
-        static constexpr int width = std::bit_width((unsigned)NUM_SYMS);
         // TODO can this be made as small as possible by
-        T eqv_class : sizeof(T) * 8 - width;
-        T canon_sym : width;
+        T eqv_class : std::bit_width((unsigned)orbits);
+        T canon_sym : std::bit_width((unsigned)NUM_SYMS);
+        T depth : sizeof(T) * 8 - std::bit_width((unsigned)orbits)
+                - std::bit_width((unsigned)NUM_SYMS);
     } *info = nullptr;
-    static_assert(sizeof(*info) == sizeof(unsigned));
+    static_assert(sizeof(*info) == sizeof(typename SymInfo::T));
     static inline int *to_rep = nullptr;
     static inline long long *stabilisers = nullptr;
 
@@ -136,32 +138,38 @@ struct SymCoord {
 private:
     static void fill_sym_table()
     {
-        for (long long i = 0; i < Raw::max; i++) {
-            Cube c;
-            Raw::set(c, i);
-            for (int s = 0; s < NUM_SYMS; s++) {
-                long long k = Raw::get(c.sym(s));
-                stabilisers[i] |= (long long)(i == k) << s % NUM_SYMS;
-            }
-            print_completion(i, Raw::max);
-        }
-        clear_stderr();
-        int eqv_class = 0;
+        memset(stabilisers, 0x00, sizeof(*stabilisers) * Raw::max);
         memset(info, 0xff, sizeof(*info) * Raw::max);
-        for (long long i = 0; i < Raw::max; i++) {
-            if (std::bit_cast<unsigned>(info[i]) != static_cast<unsigned>(-1))
+        int eqv_class = 0;
+        std::queue<std::tuple<long long, int>> q;
+        q.emplace(Raw::get(Cube()), 0);
+        while (!q.empty()) {
+            auto [i, depth] = q.front();
+            q.pop();
+            if (std::bit_cast<typename SymInfo::T>(info[i])
+                    != static_cast<typename SymInfo::T>(-1))
                 continue;
             Cube c;
             Raw::set(c, i);
+            for (int s = 0; s < NUM_SYMS; s++)
+                stabilisers[i] |= (long long)(i == Raw::get(c.sym(s))) << s;
             for (int s = 0; s < NUM_SYMS; s++) {
-                int k = Raw::get(c.sym(s));
-                if (s != 0 && k == i)
+                int j = Raw::get(c.sym(s));
+                if (s != 0 && i == j)
                     continue;
-                info[k].eqv_class = eqv_class;
-                info[k].canon_sym = inv_sym[s];
+                for (unsigned long long mask = stabilisers[i]; mask;
+                        mask &= mask - 1) {
+                    int t = std::countr_zero(mask);
+                    stabilisers[j] |= 1ll << sym_conjugate[t][s];
+                }
+                info[j].eqv_class = eqv_class;
+                info[j].canon_sym = inv_sym[s];
+                info[j].depth = depth;
             }
+            print_completion(eqv_class, orbits);
             to_rep[eqv_class++] = i;
-            print_completion(i, Raw::max);
+            for (int m = 0; m < NUM_MOVES; m++)
+                q.emplace(Raw::get(c.move(m)), depth + 1);
         }
         clear_stderr();
         LOG("%s orbits=%d\n", coord_name<Raw>, eqv_class);
