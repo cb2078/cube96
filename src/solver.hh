@@ -60,21 +60,23 @@ template<CSymCompCoord Coord, int Base, int Shift = 0>
 class Solver : public SolverBase {
     using Prune = PruneTable<Coord, Base, Shift>;
 
-    int search(move_t *moves, Cube c, int move, int depth, int max_depth)
+    int search(move_t *moves, Cube c, int move, int target)
     {
-        int min_f = INT_MAX;
+        int extra = INT_MAX;
         // TODO micro threading
-        // TODO extra checks to skip recalculating coordinate
-        auto dfs = [&](this auto &&self, Cube c, Cube d, int move, int depth,
-                           int h, int h_inv, bool in_H) -> int {
+        auto dfs = [&](this auto &&self, Cube c, Cube d, int move,
+                           int remaining, int h, int h_inv, bool in_H) -> int {
+            auto set_extra = [&extra](int over) -> void {
+                extra = std::min(extra, over);
+            };
             if constexpr (COUNT_NODES)
                 g_nodes++;
             if (c == Cube())
                 return 0;
             if (!h)
                 h = 1;
-            if (int f = h + depth; f > max_depth) {
-                min_f = std::min(min_f, f);
+            if (h > remaining) {
+                set_extra(h - remaining);
                 return h;
             }
             // initialise child array
@@ -89,16 +91,22 @@ class Solver : public SolverBase {
             } children[NUM_MOVES] { };
             // max heuristic value for each face
             int face_max[6] { };
-            for (unsigned mask = next_moves[move]; mask; mask &= mask - 1) {
+            // if the heuristic for the inverse is equal to the remaing moves,
+            // doing a half pre move does not change the heuristic, and the
+            // child will get pruned
+            unsigned mask = next_moves[move];
+            if (h_inv == remaining && (mask & half_turns_mask)) {
+                mask &= ~half_turns_mask;
+                extra = std::min(extra, 1);
+            }
+            for (; mask; mask &= mask - 1) {
                 move_t m = std::countr_zero(mask);
                 Child &child = children[m];
                 // the shortest canonical sequence to exit and re-enter H is 5
                 // moves: U D R2 U D
-                if (in_H && move_amount(m) != 2) {
-                    if (int f = depth + 5; f > max_depth) {
-                        min_f = std::min(min_f, f);
-                        continue;
-                    }
+                if (in_H && move_amount(m) != 2 && remaining < 5) {
+                    set_extra(5 - remaining);
+                    continue;
                 }
                 child.skip = false;
                 child.move = m;
@@ -112,7 +120,7 @@ class Solver : public SolverBase {
                     child.inverse.h = h_inv;
                 }
             }
-            if (depth + Base + 3 < max_depth)
+            if (remaining > Base + 3)
                 goto recurse;
             // prefetch inverse; note whether the child is in H
             for (Child &child : children) {
@@ -142,10 +150,10 @@ class Solver : public SolverBase {
                 auto &fm = face_max[move_face(child.move)];
                 fm = std::max(fm, child.inverse.h);
                 h = std::max(h, child.inverse.h - 1);
-                if (int f = depth + 1 + child.inverse.h; f > max_depth) {
+                if (child.inverse.h > remaining - 1) {
                     child.skip = true;
-                    min_f = std::min(min_f, f);
-                    if (depth + h > max_depth)
+                    set_extra(child.inverse.h - remaining + 1);
+                    if (h > remaining)
                         return h;
                     continue;
                 }
@@ -160,10 +168,10 @@ class Solver : public SolverBase {
                 auto &fm = face_max[move_face(child.move)];
                 fm = std::max(fm, child.normal.h);
                 h = std::max(h, child.normal.h - 1);
-                if (int f = depth + 1 + child.normal.h; f > max_depth) {
+                if (child.normal.h > remaining - 1) {
                     child.skip = true;
-                    min_f = std::min(min_f, f);
-                    if (depth + h > max_depth)
+                    set_extra(child.normal.h - remaining + 1);
+                    if (h > remaining)
                         return h;
                     continue;
                 }
@@ -175,29 +183,30 @@ class Solver : public SolverBase {
                 // if a position p * x requires N moves to solve, then its
                 // siblings: p * x2 == p * x * x and p * x3 == p * x * x2,
                 // require at least N-1 moves to solve
-                if (int f = depth + face_max[move_face(child.move)];
-                        f > max_depth) {
-                    min_f = std::min(min_f, f);
+                int fm = face_max[move_face(child.move)];
+                if (fm > remaining) {
+                    set_extra(fm - remaining);
                     continue;
                 }
-                moves[depth] = child.move;
+                moves[target - remaining] = child.move;
                 int ch = self(child.normal.cube, child.inverse.cube, child.move,
-                        depth + 1,
+                        remaining - 1,
                         std::max({ child.normal.h, child.inverse.h, h - 1 }),
                         child.inverse.h, child.in_H);
                 if (!ch)
                     return 0;
                 h = std::max(h, ch - 1);
             }
-            if (int f = h + depth; f > max_depth)
-                min_f = std::min(min_f, f);
+            if (h > remaining)
+                set_extra(h - remaining);
             return h;
         };
+        Cube inv = ~c;
         long long k = Coord::get(c);
-        int h_inv = Prune::lookup(Prune::index(~c));
+        int h_inv = Prune::lookup(Prune::index(inv));
         int h = std::max(Prune::lookup(k >> Shift), h_inv);
-        h = dfs(c, ~c, move, depth, h, h_inv, !k);
-        return h ? min_f - max_depth : 0;
+        h = dfs(c, inv, move, target, h, h_inv, !k);
+        return h ? extra : 0;
     }
 
 public:
@@ -217,7 +226,7 @@ public:
     {
         length = 0;
         while (length < SearchQueue::depth) {
-            int diff = search(moves, c, EMPTY_MOVE, 0, length);
+            int diff = search(moves, c, EMPTY_MOVE, length);
             if (!diff)
                 return;
             length += diff;
@@ -231,9 +240,10 @@ public:
                 while (!done
                         && (i = std::atomic_fetch_add(&start, 1))
                                 < SearchQueue::length)
-                    if (!search(thread_moves, queue[i].cube,
+                    if (!search(thread_moves + SearchQueue::depth,
+                                queue[i].cube,
                                 queue[i].path >> (SearchQueue::depth - 1) * 8,
-                                SearchQueue::depth, length)) {
+                                length - SearchQueue::depth)) {
                         // check if another thread got here
                         if (std::atomic_exchange(&done, 1) != 0)
                             break;

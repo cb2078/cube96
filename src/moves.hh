@@ -71,6 +71,8 @@ static constexpr unsigned move_mask(move_t prev)
     return mask;
 }
 
+static constexpr unsigned half_turns_mask = (1u << 6) - 1 << U2;
+
 static constexpr unsigned next_moves[NUM_MOVES + 1] = {
     move_mask(U),
     move_mask(R),
