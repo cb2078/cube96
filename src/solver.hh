@@ -87,6 +87,8 @@ class Solver : public SolverBase {
                 move_t move;
                 bool skip = true, in_H = false;
             } children[NUM_MOVES] { };
+            // max heuristic value for each face
+            int face_max[6] { };
             for (unsigned mask = next_moves[move]; mask; mask &= mask - 1) {
                 move_t m = std::countr_zero(mask);
                 Child &child = children[m];
@@ -116,6 +118,14 @@ class Solver : public SolverBase {
             for (Child &child : children) {
                 if (child.skip || child.inverse.h)
                     continue;
+                // since touble turns are in H, we have:
+                // H * x == (H * x2) * x == H * x'
+                if (move_amount(child.move) == 3) {
+                    Child &twin = children[child.move - 12];
+                    child.inverse.i = twin.inverse.i;
+                    child.in_H = twin.in_H;
+                    continue;
+                }
                 long long k = Coord::get(child.inverse.cube);
                 child.in_H = !k;
                 child.inverse.i = k >> Shift;
@@ -125,8 +135,12 @@ class Solver : public SolverBase {
             for (Child &child : children) {
                 if (child.skip)
                     continue;
-                if (!child.inverse.h)
+                if (move_amount(child.move) == 3)
+                    child.inverse.h = children[child.move - 12].inverse.h;
+                else if (!child.inverse.h)
                     child.inverse.h = Prune::lookup(child.inverse.i);
+                auto &fm = face_max[move_face(child.move)];
+                fm = std::max(fm, child.inverse.h);
                 h = std::max(h, child.inverse.h - 1);
                 if (int f = depth + 1 + child.inverse.h; f > max_depth) {
                     child.skip = true;
@@ -143,6 +157,8 @@ class Solver : public SolverBase {
                 if (child.skip)
                     continue;
                 child.normal.h = Prune::lookup(child.normal.i);
+                auto &fm = face_max[move_face(child.move)];
+                fm = std::max(fm, child.normal.h);
                 h = std::max(h, child.normal.h - 1);
                 if (int f = depth + 1 + child.normal.h; f > max_depth) {
                     child.skip = true;
@@ -156,6 +172,14 @@ class Solver : public SolverBase {
             for (const Child &child : children) {
                 if (child.skip)
                     continue;
+                // if a position p * x requires N moves to solve, then its
+                // siblings: p * x2 == p * x * x and p * x3 == p * x * x2,
+                // require at least N-1 moves to solve
+                if (int f = depth + face_max[move_face(child.move)];
+                        f > max_depth) {
+                    min_f = std::min(min_f, f);
+                    continue;
+                }
                 moves[depth] = child.move;
                 int ch = self(child.normal.cube, child.inverse.cube, child.move,
                         depth + 1,
