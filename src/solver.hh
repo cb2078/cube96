@@ -16,7 +16,7 @@ public:
     static constexpr int length = 43254;
 
     struct QueueNode {
-        Cube cube;
+        Cube normal, inverse;
         unsigned path;
     };
 
@@ -28,9 +28,9 @@ public:
     {
         int count = 0;
         unsigned path = 0;
-        [&](this auto &&self, Cube c, int move, int depth) -> void {
+        [&](this auto &&self, Cube c, Cube d, int move, int depth) -> void {
             if (depth == SearchQueue::depth) {
-                entries[count++] = { c, path };
+                entries[count++] = { c, d, path };
                 return;
             }
             int shift = 8 * depth;
@@ -38,9 +38,9 @@ public:
             for (unsigned mask = next_moves[move]; mask; mask &= mask - 1) {
                 move_t m = std::countr_zero(mask);
                 path = path & ~(0xffu << shift) | (unsigned)m << shift;
-                self(c.move(m), m, depth + 1);
+                self(c.move(m), d.pre_move(m), m, depth + 1);
             }
-        }(c, EMPTY_MOVE, 0);
+        }(c, ~c, EMPTY_MOVE, 0);
     }
 
     const QueueNode &operator[](int i) const
@@ -60,7 +60,7 @@ template<CSymCompCoord Coord, int Base, int Shift = 0>
 class Solver : public SolverBase {
     using Prune = PruneTable<Coord, Base, Shift>;
 
-    int search(move_t *moves, Cube c, int move, int target)
+    int search(move_t *moves, Cube c, Cube d, int move, int target)
     {
         int extra = INT_MAX;
         // TODO micro threading
@@ -201,11 +201,10 @@ class Solver : public SolverBase {
                 set_extra(h - remaining);
             return h;
         };
-        Cube inv = ~c;
         long long k = Coord::get(c);
-        int h_inv = Prune::lookup(Prune::index(inv));
+        int h_inv = Prune::lookup(Prune::index(d));
         int h = std::max(Prune::lookup(k >> Shift), h_inv);
-        h = dfs(c, inv, move, target, h, h_inv, !k);
+        h = dfs(c, d, move, target, h, h_inv, !k);
         return h ? extra : 0;
     }
 
@@ -226,7 +225,7 @@ public:
     {
         length = 0;
         while (length < SearchQueue::depth) {
-            int diff = search(moves, c, EMPTY_MOVE, length);
+            int diff = search(moves, c, ~c, EMPTY_MOVE, length);
             if (!diff)
                 return;
             length += diff;
@@ -241,7 +240,7 @@ public:
                         && (i = std::atomic_fetch_add(&start, 1))
                                 < SearchQueue::length)
                     if (!search(thread_moves + SearchQueue::depth,
-                                queue[i].cube,
+                                queue[i].normal, queue[i].inverse,
                                 queue[i].path >> (SearchQueue::depth - 1) * 8,
                                 length - SearchQueue::depth)) {
                         // check if another thread got here
