@@ -4,13 +4,140 @@
 #include "cube.hh"
 #include "data.hh"
 #include "main.hh"
-#include "map.hh"
 #include "moves.hh"
 #include "pool.hh"
-#include "table.hh"
+
+struct Map {
+    int capacity_log2;
+    long long capacity;
+    int val_bits, key_bits, val_mask;
+    std::unique_ptr<unsigned long long[]> data;
+
+    Map(int capacity_log2, unsigned val_max) :
+        capacity_log2(capacity_log2), capacity(1ll << capacity_log2),
+        val_bits(std::bit_width(val_max)), key_bits(64 - val_bits),
+        val_mask((1 << val_bits) - 1), data(new unsigned long long[capacity])
+    {
+        memset(data.get(), 0xff, sizeof(unsigned long long) * capacity);
+    }
+
+    int hash(unsigned long long k) const
+    {
+        unsigned long long a = 11400714819323198485ull;
+        int w = 64, m = capacity_log2;
+        k ^= k >> w - m;
+        return a * k >> w - m;
+    }
+
+    long long key(long long i) const
+    {
+        return data[i] >> val_bits;
+    }
+
+    long long val(long long i) const
+    {
+        return data[i] & val_mask;
+    }
+
+    int index(long long k) const
+    {
+        ASSERT(k < 1ll << key_bits);
+        int i = hash(k);
+        while (val(i) != val_mask && key(i) != k)
+            i = i < capacity ? i + 1 : 0;
+        return i;
+    }
+
+    int get(long long k) const
+    {
+        auto i = index(k);
+        return val(i);
+    }
+
+    void set(long long k, int v)
+    {
+        ASSERT(v <= val_mask);
+        int i = index(k);
+        data[i] = k << val_bits | v;
+    }
+};
+
+class Table {
+    struct Free {
+        void operator()(unsigned *p) const
+        {
+            ALIGNED_FREE(p);
+        }
+    };
+
+    static const int align = 16;
+
+public:
+    long long size;
+
+private:
+    std::unique_ptr<unsigned[], Free> a;
+
+public:
+    Table(long long entries, int bits) :
+        size(((entries * bits + 7) / 8 + align - 1) / align * align),
+        a(static_cast<unsigned *>(ALIGNED_ALLOC(align, size)))
+    {
+        ASSERT(_mm_popcnt_u32((unsigned)bits) == 1);
+        memset(a.get(), 0xff, size);
+    }
+
+    void read(FILE *fp)
+    {
+        fread(a.get(), size, 1, fp);
+    }
+
+    void write(FILE *fp)
+    {
+        fwrite(a.get(), size, 1, fp);
+    }
+
+    void prefetch(int bits, long long i) const
+    {
+        int divisor = sizeof(unsigned) * 8 / bits;
+        const void *p = &a[i / divisor];
+#if defined(__GNUC__) || defined(__clang__)
+        __builtin_prefetch(p, 0, 0);
+#else
+        _mm_prefetch(static_cast<const char *>(p), _MM_HINT_NTA);
+#endif
+    }
+
+    int get(int bits, long long i) const
+    {
+        ASSERT(std::popcount((unsigned)bits) == 1);
+        int divisor = sizeof(unsigned) * 8 / bits;
+        int shift = (i & divisor - 1) * bits;
+        int mask = (1 << bits) - 1;
+        return a[i / divisor] >> shift & mask;
+    }
+
+    void set(int bits, long long i, int x)
+    {
+        ASSERT(std::popcount((unsigned)bits) == 1);
+        int divisor = sizeof(unsigned) * 8 / bits;
+        int shift = (i & divisor - 1) * bits;
+        int mask = (1 << bits) - 1;
+        ASSERT(x >= 0);
+        ASSERT(x <= mask);
+        a[i / divisor] = a[i / divisor] & ~(mask << shift)
+                | static_cast<unsigned>(x) << shift;
+    }
+
+    void set_min(int bits, long long i, int x)
+    {
+        if (get(bits, i) > x)
+            set(bits, i, x);
+    }
+};
 
 template<CSymCompCoord Coord, int Base, int Shift>
-class PruneTable {
+class PruneTable : private Table {
     static constexpr long long max = Coord::max >> Shift;
     static constexpr auto max_depth = Base + 4;
 
@@ -41,27 +168,27 @@ class PruneTable {
         return (line(i) + 1) * (line_bits / 2) - 2;
     }
 
-    static int get_ext(long long i)
+    int get_ext(long long i) const
     {
-        return table->get(2, line_ext(i));
+        return get(2, line_ext(i));
     }
 
-    static void set_ext(long long i, int x)
+    void set_ext(long long i, int x)
     {
-        table->set(2, line_ext(i), x);
+        set(2, line_ext(i), x);
     }
 
-    static int get_min(long long i)
+    int get_min(long long i) const
     {
-        return table->get(4, line_min(i) / 2);
+        return get(4, line_min(i) / 2);
     }
 
-    static void set_min(long long i, int x)
+    void set_min(long long i, int x)
     {
-        table->set_min(4, line_min(i) / 2, x);
+        Table::set_min(4, line_min(i) / 2, x);
     }
 
-    static void log_dist()
+    void log_dist() const
     {
         if (!VERBOSE)
             return;
@@ -80,7 +207,7 @@ class PruneTable {
                 100.0 * (sum) / max);
     }
 
-    static void fill_map(Map &map, move_t *moves, int map_depth)
+    void fill_map(Map &map, move_t *moves, int map_depth)
     {
         int count = 0;
         auto mark = [&](long long i, int depth, int move) -> void {
@@ -121,7 +248,7 @@ class PruneTable {
         clear_stderr();
     }
 
-    static void fill_bfs()
+    void fill_bfs()
     {
         // store the depth%3 while generating the table up to Base; use 3 as the
         // unvisited value
@@ -174,7 +301,7 @@ class PruneTable {
             log_dist();
     }
 
-    static void fill_dfs()
+    void fill_dfs()
     {
 #ifdef NDEBUG
         int map_depth = 8;
@@ -196,7 +323,11 @@ class PruneTable {
                 for (unsigned long long mask = Coord::Sym::stabiliser(c); mask;
                         mask &= mask - 1) {
                     int s = std::countr_zero(mask);
-                    set(c.sym(s), depth);
+                    long long i = index(c.sym(s));
+                    int v = std::max(depth - Base, 0);
+                    if (get_ext(i) > v)
+                        set_ext(i, v);
+                    set_min(i, depth);
                 }
                 mutexes[eqv_class].unlock();
                 // prune children
@@ -232,43 +363,33 @@ class PruneTable {
         delete[] moves;
     }
 
-    static inline std::optional<Table> table;
-
 public:
-    static void init()
+    PruneTable() : Table(lines * line_bits / 2, 2)
     {
-        if (table)
-            return;
         Coord::Sym::init();
-        table.emplace(lines * line_bits / 2, 2);
         FILE *fp;
         char filename[256];
         sprintf(filename, "data/%sb%ds%d.bin", coord_name<Coord>, Base, Shift);
         // TODO this logic is used for both prune tables in sym coordinate, see
         // if there is a way to encapsulate it
         if (!NO_INPUT && (fp = fopen(filename, "rb"))) {
-            table->read(fp);
+            read(fp);
             LOG("read '%s'\n", filename);
         } else if ((fp = fopen(filename, "wb"))) {
             if constexpr (Shift == 0)
                 fill_bfs();
             else
                 fill_dfs();
-            table->write(fp);
+            write(fp);
             LOG("wrote '%s'\n", filename);
         } else
             ERROR("couldn't write '%s'\n", filename);
         fclose(fp);
     }
 
-    static long long table_bytes()
+    long long table_bytes() const
     {
-        return table->size;
-    }
-
-    static int get(Cube c)
-    {
-        return lookup(index(c));
+        return size;
     }
 
     static long long index(Cube c)
@@ -276,27 +397,14 @@ public:
         return Coord::get(c) >> Shift;
     }
 
-    static void prefetch(long long i)
+    void prefetch(long long i) const
     {
-        // the line minimum is stored in the word next to the last entry of the
-        // line, so this also pulls it into cache (both are 32-bit words, which
-        // cannot straddle a 64-byte cache line)
-        table->prefetch(2, line_ext(i));
+        Table::prefetch(2, line_ext(i));
     }
 
-    static int lookup(long long i)
+    int lookup(long long i) const
     {
         int r = get_ext(i);
         return r ? r + Base : get_min(i);
-    }
-
-private:
-    static void set(Cube c, int depth)
-    {
-        long long i = Coord::get(c) >> Shift;
-        int v = std::max(depth - Base, 0);
-        if (get_ext(i) > v)
-            set_ext(i, v);
-        set_min(i, depth);
     }
 };

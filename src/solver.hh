@@ -59,6 +59,7 @@ public:
 template<CSymCompCoord Coord, int Base, int Shift = 0>
 class Solver : public SolverBase {
     using Prune = PruneTable<Coord, Base, Shift>;
+    Prune prune;
 
     int search(move_t *moves, Cube c, Cube d, int move, int target)
     {
@@ -137,7 +138,7 @@ class Solver : public SolverBase {
                 long long k = Coord::get(child.inverse.cube);
                 child.in_H = !k;
                 child.inverse.i = k >> Shift;
-                Prune::prefetch(child.inverse.i);
+                prune.prefetch(child.inverse.i);
             }
             // lookup inverse; prefetch normal
             for (Child &child : children) {
@@ -146,7 +147,7 @@ class Solver : public SolverBase {
                 if (move_amount(child.move) == 3)
                     child.inverse.h = children[child.move - 12].inverse.h;
                 else if (!child.inverse.h)
-                    child.inverse.h = Prune::lookup(child.inverse.i);
+                    child.inverse.h = prune.lookup(child.inverse.i);
                 auto &fm = face_max[move_face(child.move)];
                 fm = std::max(fm, child.inverse.h);
                 h = std::max(h, child.inverse.h - 1);
@@ -158,13 +159,13 @@ class Solver : public SolverBase {
                     continue;
                 }
                 child.normal.i = Prune::index(child.normal.cube);
-                Prune::prefetch(child.normal.i);
+                prune.prefetch(child.normal.i);
             }
             // lookup normal
             for (Child &child : children) {
                 if (child.skip)
                     continue;
-                child.normal.h = Prune::lookup(child.normal.i);
+                child.normal.h = prune.lookup(child.normal.i);
                 auto &fm = face_max[move_face(child.move)];
                 fm = std::max(fm, child.normal.h);
                 h = std::max(h, child.normal.h - 1);
@@ -202,23 +203,18 @@ class Solver : public SolverBase {
             return h;
         };
         long long k = Coord::get(c);
-        int h_inv = Prune::lookup(Prune::index(d));
-        int h = std::max(Prune::lookup(k >> Shift), h_inv);
+        int h_inv = prune.lookup(Prune::index(d));
+        int h = std::max(prune.lookup(k >> Shift), h_inv);
         h = dfs(c, d, move, target, h, h_inv, !k);
         return h ? extra : 0;
     }
 
 public:
-    Solver()
-    {
-        Prune::init();
-    }
-
     ~Solver() override = default;
 
     long long table_bytes() const override
     {
-        return Prune::table_bytes();
+        return prune.table_bytes();
     }
 
     void solve(Cube c, move_t *moves, int &length) override

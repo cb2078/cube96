@@ -4,12 +4,10 @@
 #include "coord.hh"
 #include "cube.hh"
 #include "data.hh"
-#include "map.hh"
 #include "moves.hh"
 #include "pool.hh"
 #include "prune.hh"
 #include "solver.hh"
-#include "table.hh"
 #include "test.hh"
 
 #include "cube.cc"
