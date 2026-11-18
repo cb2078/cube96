@@ -5,11 +5,6 @@
 #include "moves.hh"
 #include "prune.hh"
 
-#define COUNT_NODES 1
-
-// NOTE this is not thread safe
-static inline long long g_nodes = 0;
-
 class SearchQueue {
 public:
     static constexpr int depth = 4;
@@ -52,7 +47,8 @@ public:
 class SolverBase {
 public:
     virtual ~SolverBase() = default;
-    virtual void solve(Cube c, move_t *moves, int &length) = 0;
+    virtual void solve(
+            Cube c, move_t *moves, int &length, long long *nodes = nullptr) = 0;
     virtual long long table_bytes() const = 0;
 };
 
@@ -61,7 +57,8 @@ class Solver : public SolverBase {
     using Prune = PruneTable<Coord, Base, Shift>;
     Prune prune;
 
-    int search(move_t *moves, Cube c, Cube d, int move, int target)
+    int search(move_t *moves, Cube c, Cube d, int move, int target,
+            long long &nodes)
     {
         int extra = INT_MAX;
         // TODO micro threading
@@ -70,8 +67,7 @@ class Solver : public SolverBase {
             auto set_extra = [&extra](int over) -> void {
                 extra = std::min(extra, over);
             };
-            if constexpr (COUNT_NODES)
-                g_nodes++;
+            nodes++;
             if (c == Cube())
                 return 0;
             if (!h)
@@ -217,11 +213,13 @@ public:
         return prune.table_bytes();
     }
 
-    void solve(Cube c, move_t *moves, int &length) override
+    void solve(Cube c, move_t *moves, int &length,
+            long long *nodes_ptr = nullptr) override
     {
+        long long nodes = 0;
         length = 0;
         while (length < SearchQueue::depth) {
-            int diff = search(moves, c, ~c, EMPTY_MOVE, length);
+            int diff = search(moves, c, ~c, EMPTY_MOVE, length, nodes);
             if (!diff)
                 return;
             length += diff;
@@ -231,6 +229,7 @@ public:
             std::atomic<int> start = 0, done = 0;
             gpool->dispatch([&]() -> void {
                 move_t thread_moves[20];
+                long long thread_nodes = 0;
                 int i;
                 while (!done
                         && (i = std::atomic_fetch_add(&start, 1))
@@ -238,7 +237,7 @@ public:
                     if (!search(thread_moves + SearchQueue::depth,
                                 queue[i].normal, queue[i].inverse,
                                 queue[i].path >> (SearchQueue::depth - 1) * 8,
-                                length - SearchQueue::depth)) {
+                                length - SearchQueue::depth, thread_nodes)) {
                         // check if another thread got here
                         if (std::atomic_exchange(&done, 1) != 0)
                             break;
@@ -248,10 +247,13 @@ public:
                                 thread_moves + SearchQueue::depth,
                                 sizeof(move_t) * (length - SearchQueue::depth));
                     }
+                std::atomic_ref<long long>(nodes).fetch_add(thread_nodes);
             });
             if (done)
                 break;
             length++;
         }
+        if (nodes_ptr)
+            *nodes_ptr = nodes;
     }
 };

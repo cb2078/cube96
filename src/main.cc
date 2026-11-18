@@ -36,6 +36,7 @@ int main(int argc, char **argv)
     int bench = 0, length = 0, threads = 4, tests = 0, variant = 0;
     double bench_time = 0;
     int bench_cubes = 0;
+    long long bench_nodes = 0;
 
     auto parse_int = [](const char *s) -> int {
         char *end;
@@ -172,10 +173,12 @@ int main(int argc, char **argv)
         if (bench) {
             using Clock = std::chrono::steady_clock;
             auto start = Clock::now();
-            solver->solve(cube, moves, length);
+            long long nodes = 0;
+            solver->solve(cube, moves, length, &nodes);
             std::chrono::duration<double> elapsed = Clock::now() - start;
             bench_time += elapsed.count();
             bench_cubes++;
+            bench_nodes += nodes;
         } else
             solver->solve(cube, moves, length);
     };
@@ -193,18 +196,16 @@ int main(int argc, char **argv)
         solve_timed(c);
         print_moves(moves, length), putchar('\n');
     }
-    if (bench && bench_cubes) {
+    if (bench && bench_cubes)
         fprintf(stderr,
                 "bench: %d cubes, %fs, %d threads\n"
                 "bench: %f cubes/s/thread\n"
-                "bench: %f cubes/s/thread/GB\n",
+                "bench: %f cubes/s/thread/GB\n"
+                "bench: %f nodes/cube\n",
                 bench_cubes, bench_time, threads,
                 bench_cubes / bench_time / threads,
                 bench_cubes / bench_time / threads
-                        / (solver->table_bytes() / 1e9));
-        if (COUNT_NODES)
-            fprintf(stderr, "bench: %fnodes/cube\n",
-                    (double)g_nodes / bench_cubes);
-    }
+                        / (solver->table_bytes() / 1e9),
+                (double)bench_nodes / bench_cubes);
     return 0;
 }
