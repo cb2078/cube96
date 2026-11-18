@@ -7,34 +7,36 @@
 
 class SearchQueue {
 public:
-    struct QueueNode {
-        unsigned path;
-    };
-
     static constexpr int depth = 4;
     static constexpr int capacity = 43254;
     int length = 0;
 
+    struct QueueNode {
+        unsigned key;
+        move_t moves[depth];
+    };
+    static_assert(sizeof(QueueNode) == 8);
+
 private:
-    std::unique_ptr<QueueNode[]> entries;
+    // tmp used for radix sort
+    std::unique_ptr<QueueNode[]> entries, tmp;
 
 public:
     SearchQueue(Cube c) : entries(new QueueNode[capacity])
     {
-        unsigned path = 0;
+        move_t moves[depth];
         [&](this auto &&self, Cube c, int move, int depth) -> void {
             if (depth == SearchQueue::depth) {
-                entries[length++] = { path };
+                memcpy(entries[length++].moves, moves, sizeof(moves));
                 return;
             }
-            int shift = 8 * depth;
             // TODO use proper types
             unsigned move_mask = next_moves[move];
             unsigned long long stabiliser_mask = c.stabiliser();
             while (move_mask) {
                 move_t m = std::countr_zero(move_mask);
                 move_mask &= move_mask - 1;
-                path = path & ~(0xffu << shift) | (unsigned)m << shift;
+                moves[depth] = m;
                 self(c.move(m), m, depth + 1);
                 // skip moves that leave the cube in a symmetric position
                 for (unsigned long long mask = stabiliser_mask; mask;
@@ -47,9 +49,47 @@ public:
         ASSERT(length <= capacity);
     }
 
+    QueueNode &operator[](int i)
+    {
+        return entries[i];
+    }
+
     const QueueNode &operator[](int i) const
     {
         return entries[i];
+    }
+
+    static unsigned make_key(long long nodes, move_t last)
+    {
+        // the ratio of canonical sequences starting with U/R/F to ones starting
+        // with D/L/B is sqrt(3):sqrt(2); 47525:58206 approximates this
+        float f = (float)nodes * (move_face(last) < 3 ? 47525.f : 58206.f);
+        // store the key in a 32 bit integer so it can be used in radix sort
+        return std::bit_cast<unsigned>(f);
+    }
+
+    void sort()
+    {
+        if (!tmp)
+            tmp = std::make_unique<QueueNode[]>(length);
+        QueueNode *src = entries.get(), *dst = tmp.get();
+        for (int shift = 0; shift < 32; shift += 8) {
+            int histogram[256] = { };
+            for (int i = 0; i < length; i++)
+                // using ~src[i].key sorts in descending order
+                histogram[~src[i].key >> shift & 0xff]++;
+            for (int i = 0, sum = 0; i < 256; i++) {
+                int count = histogram[i];
+                histogram[i] = sum;
+                sum += count;
+            }
+            for (int i = 0; i < length; i++) {
+                int bucket = ~src[i].key >> shift & 0xff;
+                dst[histogram[bucket]++] = src[i];
+            }
+            std::swap(src, dst);
+        }
+        ASSERT(src == entries.get());
     }
 };
 
@@ -65,6 +105,9 @@ template<CSymCompCoord Coord, int Base, int Shift = 0>
 class Solver : public SolverBase {
     using Prune = PruneTable<Coord, Base, Shift>;
     Prune prune;
+    // minimum number of nodes explored per queue entry before it's worth
+    // sorting the search queue
+    static constexpr long long sort_min_nodes_per_entry = 4;
 
     int search(move_t *moves, Cube c, Cube d, int move, int target,
             long long &nodes)
@@ -246,10 +289,11 @@ public:
                                 < queue.length) {
                     Cube normal = c, inverse = d;
                     for (int j = 0; j < SearchQueue::depth; j++) {
-                        thread_moves[j] = queue[i].path >> 8 * j & 0xff;
+                        thread_moves[j] = queue[i].moves[j];
                         normal = normal.move(thread_moves[j]);
                         inverse = inverse.pre_move(thread_moves[j]);
                     }
+                    long long last_thread_nodes = thread_nodes;
                     if (!search(thread_moves + SearchQueue::depth, normal,
                                 inverse, thread_moves[SearchQueue::depth - 1],
                                 length - SearchQueue::depth, thread_nodes)) {
@@ -257,12 +301,18 @@ public:
                         if (std::atomic_exchange(&done, 1) != 0)
                             break;
                         memcpy(moves, thread_moves, sizeof(move_t) * (length));
+                    } else {
+                        queue[i].key = SearchQueue::make_key(
+                                thread_nodes - last_thread_nodes,
+                                queue[i].moves[SearchQueue::depth - 1]);
                     }
                 }
                 std::atomic_ref<long long>(nodes).fetch_add(thread_nodes);
             });
             if (done)
                 break;
+            if (nodes > sort_min_nodes_per_entry * queue.length)
+                queue.sort();
             length++;
         }
         if (nodes_ptr)
