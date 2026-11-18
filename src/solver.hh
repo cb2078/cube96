@@ -7,35 +7,44 @@
 
 class SearchQueue {
 public:
-    static constexpr int depth = 4;
-    static constexpr int length = 43254;
-
     struct QueueNode {
         unsigned path;
     };
+
+    static constexpr int depth = 4;
+    static constexpr int capacity = 43254;
+    int length = 0;
 
 private:
     std::unique_ptr<QueueNode[]> entries;
 
 public:
-    SearchQueue(Cube c) : entries(new QueueNode[length])
+    SearchQueue(Cube c) : entries(new QueueNode[capacity])
     {
-        int count = 0;
         unsigned path = 0;
         [&](this auto &&self, Cube c, int move, int depth) -> void {
             if (depth == SearchQueue::depth) {
-                entries[count++] = { path };
+                entries[length++] = { path };
                 return;
             }
             int shift = 8 * depth;
             // TODO use proper types
-            for (unsigned mask = next_moves[move]; mask; mask &= mask - 1) {
-                move_t m = std::countr_zero(mask);
+            unsigned move_mask = next_moves[move];
+            unsigned long long stabiliser_mask = c.stabiliser();
+            while (move_mask) {
+                move_t m = std::countr_zero(move_mask);
+                move_mask &= move_mask - 1;
                 path = path & ~(0xffu << shift) | (unsigned)m << shift;
                 self(c.move(m), m, depth + 1);
+                // skip moves that leave the cube in a symmetric position
+                for (unsigned long long mask = stabiliser_mask; mask;
+                        mask &= mask - 1) {
+                    int s = std::countr_zero(mask);
+                    move_mask &= ~(1u << sym_moves[s][m]);
+                }
             }
         }(c, EMPTY_MOVE, 0);
-        ASSERT(count == length);
+        ASSERT(length <= capacity);
     }
 
     const QueueNode &operator[](int i) const
@@ -234,7 +243,7 @@ public:
                 int i;
                 while (!done
                         && (i = std::atomic_fetch_add(&start, 1))
-                                < SearchQueue::length) {
+                                < queue.length) {
                     Cube normal = c, inverse = d;
                     for (int j = 0; j < SearchQueue::depth; j++) {
                         thread_moves[j] = queue[i].path >> 8 * j & 0xff;

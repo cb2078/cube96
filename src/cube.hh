@@ -155,6 +155,14 @@ public:
         return r;
     }
 
+    unsigned long long stabiliser() const
+    {
+        unsigned long long mask = 0;
+        for (int s = 0; s < NUM_SYMS; s++)
+            mask |= (unsigned long long)(sym(s) == *this) << s;
+        return mask;
+    }
+
     static Cube compose(Cube c, Cube d, int mirror = 0)
     {
         __m256i x, o, r;
