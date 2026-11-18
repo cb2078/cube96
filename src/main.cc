@@ -196,16 +196,18 @@ int main(int argc, char **argv)
         solve_timed(c);
         print_moves(moves, length), putchar('\n');
     }
+    double GBs = solver->table_bytes() / 1e9;
     if (bench && bench_cubes)
         fprintf(stderr,
                 "bench: %d cubes, %fs, %d threads\n"
                 "bench: %f cubes/s/thread\n"
                 "bench: %f cubes/s/thread/GB\n"
-                "bench: %f nodes/cube\n",
+                "bench: %f nodes/cube\n"
+                "bench: %f nodes/cube/GB\n",
                 bench_cubes, bench_time, threads,
                 bench_cubes / bench_time / threads,
-                bench_cubes / bench_time / threads
-                        / (solver->table_bytes() / 1e9),
-                (double)bench_nodes / bench_cubes);
+                bench_cubes / bench_time / threads / GBs,
+                (double)bench_nodes / bench_cubes,
+                (double)bench_nodes / bench_cubes / GBs);
     return 0;
 }
