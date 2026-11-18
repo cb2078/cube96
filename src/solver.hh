@@ -11,7 +11,6 @@ public:
     static constexpr int length = 43254;
 
     struct QueueNode {
-        Cube normal, inverse;
         unsigned path;
     };
 
@@ -23,9 +22,9 @@ public:
     {
         int count = 0;
         unsigned path = 0;
-        [&](this auto &&self, Cube c, Cube d, int move, int depth) -> void {
+        [&](this auto &&self, Cube c, int move, int depth) -> void {
             if (depth == SearchQueue::depth) {
-                entries[count++] = { c, d, path };
+                entries[count++] = { path };
                 return;
             }
             int shift = 8 * depth;
@@ -33,9 +32,10 @@ public:
             for (unsigned mask = next_moves[move]; mask; mask &= mask - 1) {
                 move_t m = std::countr_zero(mask);
                 path = path & ~(0xffu << shift) | (unsigned)m << shift;
-                self(c.move(m), d.pre_move(m), m, depth + 1);
+                self(c.move(m), m, depth + 1);
             }
-        }(c, ~c, EMPTY_MOVE, 0);
+        }(c, EMPTY_MOVE, 0);
+        ASSERT(count == length);
     }
 
     const QueueNode &operator[](int i) const
@@ -216,10 +216,11 @@ public:
     void solve(Cube c, move_t *moves, int &length,
             long long *nodes_ptr = nullptr) override
     {
+        Cube d = ~c;
         long long nodes = 0;
         length = 0;
         while (length < SearchQueue::depth) {
-            int diff = search(moves, c, ~c, EMPTY_MOVE, length, nodes);
+            int diff = search(moves, c, d, EMPTY_MOVE, length, nodes);
             if (!diff)
                 return;
             length += diff;
@@ -233,20 +234,22 @@ public:
                 int i;
                 while (!done
                         && (i = std::atomic_fetch_add(&start, 1))
-                                < SearchQueue::length)
-                    if (!search(thread_moves + SearchQueue::depth,
-                                queue[i].normal, queue[i].inverse,
-                                queue[i].path >> (SearchQueue::depth - 1) * 8,
+                                < SearchQueue::length) {
+                    Cube normal = c, inverse = d;
+                    for (int j = 0; j < SearchQueue::depth; j++) {
+                        thread_moves[j] = queue[i].path >> 8 * j & 0xff;
+                        normal = normal.move(thread_moves[j]);
+                        inverse = inverse.pre_move(thread_moves[j]);
+                    }
+                    if (!search(thread_moves + SearchQueue::depth, normal,
+                                inverse, thread_moves[SearchQueue::depth - 1],
                                 length - SearchQueue::depth, thread_nodes)) {
                         // check if another thread got here
                         if (std::atomic_exchange(&done, 1) != 0)
                             break;
-                        for (int j = 0; j < SearchQueue::depth; j++)
-                            moves[j] = queue[i].path >> 8 * j & 0xff;
-                        memcpy(moves + SearchQueue::depth,
-                                thread_moves + SearchQueue::depth,
-                                sizeof(move_t) * (length - SearchQueue::depth));
+                        memcpy(moves, thread_moves, sizeof(move_t) * (length));
                     }
+                }
                 std::atomic_ref<long long>(nodes).fetch_add(thread_nodes);
             });
             if (done)
