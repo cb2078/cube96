@@ -292,6 +292,10 @@ class Solver : public SolverBase {
                 if (!ch)
                     return 0;
                 h = std::max(h, ch - 1);
+                if (h > remaining) {
+                    set_extra(h - remaining);
+                    return h;
+                }
             }
             if (h > remaining)
                 set_extra(h - remaining);
