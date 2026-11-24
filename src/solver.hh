@@ -147,6 +147,32 @@ class Solver : public SolverBase {
                 set_extra(h - remaining);
                 return h;
             }
+            // at the last move a child is a solution if and only if it is
+            // solved, making table lookups unnecessary
+            if (remaining == 1) {
+                unsigned mask = next_moves[move];
+                if (h_inv == remaining && (mask & half_turns_mask)) {
+                    mask &= ~half_turns_mask;
+                    set_extra(1);
+                }
+                bool any = false;
+                for (; mask; mask &= mask - 1) {
+                    move_t m = std::countr_zero(mask);
+                    if (in_H && move_amount(m) != 2) {
+                        set_extra(5 - remaining);
+                        continue;
+                    }
+                    any = true;
+                    if (c.move(m) == Cube()) {
+                        moves[target - remaining] = m;
+                        return 0;
+                    }
+                }
+                // a child that is not solved needs at least one more move
+                if (any)
+                    set_extra(1);
+                return h;
+            }
             // initialise child array
             struct Child {
                 struct {
@@ -165,7 +191,7 @@ class Solver : public SolverBase {
             unsigned mask = next_moves[move];
             if (h_inv == remaining && (mask & half_turns_mask)) {
                 mask &= ~half_turns_mask;
-                extra = std::min(extra, 1);
+                set_extra(1);
             }
             for (; mask; mask &= mask - 1) {
                 move_t m = std::countr_zero(mask);
