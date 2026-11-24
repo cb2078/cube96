@@ -59,11 +59,11 @@ public:
         return entries[i];
     }
 
-    static unsigned make_key(long long nodes, move_t last)
+    static unsigned make_key(float bound_score, move_t last)
     {
         // the ratio of canonical sequences starting with U/R/F to ones starting
         // with D/L/B is sqrt(3):sqrt(2); 47525:58206 approximates this
-        float f = (float)nodes * (move_face(last) < 3 ? 47525.f : 58206.f);
+        float f = bound_score * (move_face(last) < 3 ? 47525.f : 58206.f);
         // store the key in a 32 bit integer so it can be used in radix sort
         return std::bit_cast<unsigned>(f);
     }
@@ -105,12 +105,31 @@ template<CSymCompCoord Coord, int Base, int Shift = 0>
 class Solver : public SolverBase {
     using Prune = PruneTable<Coord, Base, Shift>;
     Prune prune;
+
     // minimum number of nodes explored per queue entry before it's worth
     // sorting the search queue
     static constexpr long long sort_min_nodes_per_entry = 4;
 
+    // weighs prune-table h values to score queue entries for sorting. let p_i
+    // be the probability that child i's subtree contains the solution. if the
+    // node's children are independent, the probability that its subtree
+    // contains the solution is P = 1 - prod(1 - p_i), so for small p_i,
+    // -log(1 - P) ≈ sum(p_i). Modelling p_i ∝ 8 ** (-h_i), the score
+    // sum(8 ** (16 - h_i)) ∝ sum(p_i), hence approximates -log(1 - P) up to
+    // scale
+    static constexpr auto bound_weight = [] {
+        std::array<float, 16> t { };
+        for (int h = 0; h < 16; h++) {
+            float v = 1;
+            for (int i = h; i < 16; i++)
+                v *= 8.f;
+            t[h] = v;
+        }
+        return t;
+    }();
+
     int search(move_t *moves, Cube c, Cube d, int move, int target,
-            long long &nodes)
+            long long &nodes, float &bound_score)
     {
         int extra = INT_MAX;
         // TODO micro threading
@@ -214,6 +233,8 @@ class Solver : public SolverBase {
                 if (child.skip)
                     continue;
                 child.normal.h = prune.lookup(child.normal.i);
+                bound_score += bound_weight[child.inverse.h]
+                        + bound_weight[child.normal.h];
                 auto &fm = face_max[move_face(child.move)];
                 fm = std::max(fm, child.normal.h);
                 h = std::max(h, child.normal.h - 1);
@@ -270,9 +291,11 @@ public:
     {
         Cube d = ~c;
         long long nodes = 0;
+        float bound_score = 0;
         length = 0;
         while (length < SearchQueue::depth) {
-            int diff = search(moves, c, d, EMPTY_MOVE, length, nodes);
+            int diff = search(
+                    moves, c, d, EMPTY_MOVE, length, nodes, bound_score);
             if (!diff)
                 return;
             length += diff;
@@ -293,17 +316,17 @@ public:
                         normal = normal.move(thread_moves[j]);
                         inverse = inverse.pre_move(thread_moves[j]);
                     }
-                    long long last_thread_nodes = thread_nodes;
+                    float thread_bound_score = 0;
                     if (!search(thread_moves + SearchQueue::depth, normal,
                                 inverse, thread_moves[SearchQueue::depth - 1],
-                                length - SearchQueue::depth, thread_nodes)) {
+                                length - SearchQueue::depth, thread_nodes,
+                                thread_bound_score)) {
                         // check if another thread got here
                         if (std::atomic_exchange(&done, 1) != 0)
                             break;
                         memcpy(moves, thread_moves, sizeof(move_t) * (length));
                     } else {
-                        queue[i].key = SearchQueue::make_key(
-                                thread_nodes - last_thread_nodes,
+                        queue[i].key = SearchQueue::make_key(thread_bound_score,
                                 queue[i].moves[SearchQueue::depth - 1]);
                     }
                 }
