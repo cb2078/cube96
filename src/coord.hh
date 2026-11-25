@@ -71,12 +71,13 @@ struct CompCoord<Head, Tails...> {
     }
 };
 
-template<int _orbits, CRawCoord _Raw>
+template<int _orbits, CRawCoord _Raw, int _num_syms>
 struct SymCoord {
     using Raw = _Raw;
 
     static constexpr auto type = CoordType::SYM;
     static constexpr auto max = _orbits;
+    static constexpr int num_syms = _num_syms;
 
     static long long get(Cube c)
     {
@@ -94,17 +95,69 @@ struct SymCoord {
         using T = unsigned;
         // TODO can this be made as small as possible by
         T eqv_class : std::bit_width((unsigned)orbits);
-        T canon_sym : std::bit_width((unsigned)NUM_SYMS);
+        T canon_sym : std::bit_width((unsigned)num_syms);
         T depth : sizeof(T) * 8 - std::bit_width((unsigned)orbits)
-                - std::bit_width((unsigned)NUM_SYMS);
+                - std::bit_width((unsigned)num_syms);
     } *info = nullptr;
     static_assert(sizeof(*info) == sizeof(typename SymInfo::T));
     static inline int *to_rep = nullptr;
-    static inline long long *stabilisers = nullptr;
+    static inline unsigned long long *stabilisers = nullptr;
 
-    static long long stabiliser(Cube c)
+    // also do a move range
+    struct StabiliserRange {
+        unsigned long long mask;
+
+        struct Iterator {
+            unsigned long long mask;
+            int value;
+
+            Iterator(unsigned long long mask) : mask(mask)
+            {
+                set_val();
+            }
+
+            int operator*() const
+            {
+                return value;
+            }
+
+            Iterator &operator++()
+            {
+                if (num_syms == 96 && value < 48)
+                    value += 48;
+                else {
+                    mask &= mask - 1;
+                    set_val();
+                }
+                return *this;
+            }
+
+            bool operator!=(const Iterator &o) const
+            {
+                return value != o.value;
+            }
+
+        private:
+            void set_val()
+            {
+                value = mask ? std::countr_zero(mask) : -1;
+            }
+        };
+
+        Iterator begin() const
+        {
+            return { mask };
+        }
+
+        Iterator end() const
+        {
+            return { 0ull };
+        }
+    };
+
+    static StabiliserRange stabiliser(Cube c)
     {
-        return stabilisers[Raw::get(c)];
+        return { stabilisers[Raw::get(c)] };
     }
 
     static void init()
@@ -117,18 +170,19 @@ struct SymCoord {
         char filename[256];
         sprintf(filename, "data/%s.sym.bin", coord_name<Raw>);
         info = (decltype(info))malloc(sizeof(*info) * Raw::max);
-        to_rep = (int *)malloc(sizeof(int) * orbits);
-        stabilisers = (long long *)malloc(sizeof(long long) * Raw::max);
+        to_rep = (decltype(to_rep))malloc(sizeof(*to_rep) * orbits);
+        stabilisers = (decltype(stabilisers))malloc(
+                sizeof(*stabilisers) * Raw::max);
         if (!NO_INPUT && (fp = fopen(filename, "rb"))) {
             fread(info, sizeof(*info), Raw::max, fp);
             fread(to_rep, sizeof(int), orbits, fp);
-            fread(stabilisers, sizeof(long long), Raw::max, fp);
+            fread(stabilisers, sizeof(*stabilisers), Raw::max, fp);
             LOG("read '%s'\n", filename);
         } else if ((fp = fopen(filename, "wb"))) {
             fill_sym_table();
             fwrite(info, sizeof(*info), Raw::max, fp);
             fwrite(to_rep, sizeof(int), orbits, fp);
-            fwrite(stabilisers, sizeof(long long), Raw::max, fp);
+            fwrite(stabilisers, sizeof(*stabilisers), Raw::max, fp);
             LOG("wrote '%s'\n", filename);
         } else
             ERROR("couldn't write '%s'\n", filename);
@@ -137,6 +191,14 @@ struct SymCoord {
 
 private:
     static void fill_sym_table()
+    {
+        if constexpr (num_syms == 48)
+            fill_sym_table_bfs();
+        else
+            fill_sym_table_scan();
+    }
+
+    static void fill_sym_table_bfs()
     {
         memset(stabilisers, 0x00, sizeof(*stabilisers) * Raw::max);
         memset(info, 0xff, sizeof(*info) * Raw::max);
@@ -151,9 +213,9 @@ private:
                 continue;
             Cube c;
             Raw::set(c, i);
-            for (int s = 0; s < NUM_SYMS; s++)
+            for (int s = 0; s < num_syms; s++)
                 stabilisers[i] |= (long long)(i == Raw::get(c.sym(s))) << s;
-            for (int s = 0; s < NUM_SYMS; s++) {
+            for (int s = 0; s < num_syms; s++) {
                 int j = Raw::get(c.sym(s));
                 if (s != 0 && i == j)
                     continue;
@@ -170,6 +232,36 @@ private:
             to_rep[eqv_class++] = i;
             for (int m = 0; m < NUM_MOVES; m++)
                 q.emplace(Raw::get(c.move(m)), depth + 1);
+        }
+        clear_stderr();
+        LOG("%s orbits=%d\n", coord_name<Raw>, eqv_class);
+        ASSERT(eqv_class == orbits);
+    }
+
+    static void fill_sym_table_scan()
+    {
+        memset(stabilisers, 0x00, sizeof(*stabilisers) * Raw::max);
+        memset(info, 0xff, sizeof(*info) * Raw::max);
+        int eqv_class = 0;
+        for (long long i = 0; i < Raw::max; i++) {
+            bool skip = std::bit_cast<typename SymInfo::T>(info[i])
+                    != static_cast<typename SymInfo::T>(-1);
+            Cube c;
+            Raw::set(c, i);
+            for (int s = 0; s < num_syms; s++) {
+                int j = Raw::get(c.sym(s));
+                if (i == j)
+                    stabilisers[i] |= 1ll << s % NUM_SYMS;
+                if (!skip && (s == 0 || i != j)) {
+                    info[j].eqv_class = eqv_class;
+                    info[j].canon_sym = inv_sym[s];
+                    // TODO find a way to set the depth
+                    info[j].depth = 0;
+                }
+            }
+            if (!skip)
+                to_rep[eqv_class++] = i;
+            print_completion(i, Raw::max);
         }
         clear_stderr();
         LOG("%s orbits=%d\n", coord_name<Raw>, eqv_class);
@@ -207,15 +299,20 @@ using Eo = RawCoord<pow2[NUM_EDGES - 1], &Cube::get_eo, &Cube::set_eo>;
 using Csep = RawCoord<choose[8][4], &Cube::get_csep, &Cube::set_csep>;
 using Esep = RawCoord<choose[12][4] * choose[8][4], &Cube::get_esep,
         &Cube::set_esep>;
-using CP = RawCoord<fact[NUM_CORNERS - 1], &Cube::get_cp, &Cube::set_cp>;
-using EP = RawCoord<fact[NUM_EDGES - 1], &Cube::get_ep, &Cube::set_ep>;
+using CP = RawCoord<fact[NUM_CORNERS], &Cube::get_cp, &Cube::set_cp>;
+using EP = RawCoord<fact[NUM_EDGES], &Cube::get_ep, &Cube::set_ep>;
 
-using CoCsepSym = SymCoord<3393, CompCoord<Co, Csep>>;
+using CoCsepSym = SymCoord<3393, CompCoord<Co, Csep>, 48>;
 using H48H0 = SymCompCoord<CoCsepSym, Esep>;
 using H48H11 = SymCompCoord<CoCsepSym, CompCoord<Eo, Esep>>;
+
+using CPSym = SymCoord<654, CP, 96>;
+using CPxEP = SymCompCoord<CPSym, EP>;
 
 // clang-format off
 template<> inline const char *coord_name<CoCsepSym::Raw> = "co_csep";
 template<> inline const char *coord_name<H48H0> = "h48h0";
 template<> inline const char *coord_name<H48H11> = "h48h11";
+template<> inline const char *coord_name<CP> = "cp";
+template<> inline const char *coord_name<CPxEP> = "cp_ep";
 // clang-format on

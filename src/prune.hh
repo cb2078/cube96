@@ -141,6 +141,10 @@ class PruneTable : private Table {
     static constexpr long long max = Coord::max >> Shift;
     static constexpr auto max_depth = Base + 4;
 
+    static constexpr int map_sides = Coord::Sym::num_syms == 48 ? 1 : 2;
+    static constexpr int map_capacity_log2
+            = Coord::Sym::num_syms == 48 ? 23 : 27;
+
     // For a 2-but pruning table, a line of N bits, stores the pruning value of
     // (N-4)/2 coordinates in the form b+x, for some base b. The last 4 bits
     // stores the minimum pruning value for each of those coordinates.
@@ -218,23 +222,30 @@ class PruneTable : private Table {
         mark(Coord::get(Cube()), 0, EMPTY_MOVE);
         for (int depth = 1; depth <= map_depth; depth++)
             for (long long i = 0; i < map.capacity; i++) {
-                if (map.val(i) == depth - 1)
+                if (map.val(i) != depth - 1)
+                    continue;
+                Cube c;
+                Coord::set(c, map.key(i));
+                // with 96 symmetries a position is reached both by moves and
+                // by premoves
+                for (int side = 0; side < map_sides; side++)
                     for (int m = 0; m < NUM_MOVES; m++) {
-                        Cube c;
-                        Coord::set(c, map.key(i));
-                        c = c.move(m);
-                        // TODO rename stabiliser to stabiliers
-                        for (long long mask = Coord::Sym::stabiliser(c); mask;
-                                mask &= mask - 1) {
-                            int s = std::countr_zero((unsigned long long)mask);
-                            Cube d = c.sym(s);
-                            long long k = Coord::get(d);
+                        Cube d = side ? c.pre_move(m) : c.move(m);
+                        for (int s : Coord::Sym::stabiliser(d)) {
+                            Cube e = d.sym(s);
+                            long long k = Coord::get(e);
                             // TODO contains function for map?
                             if (map.get(k) != map.val_mask)
                                 continue;
+                            // is it possible to not skip the last move
+                            // optimisation for 96 syms?
+                            if (Coord::Sym::num_syms != 48) {
+                                mark(k, depth, EMPTY_MOVE);
+                                continue;
+                            }
                             // transform the move by the symmetry
                             int move = sym_moves[s][m];
-                            int sym = Coord::Sym::info[Coord::Sym::Raw::get(d)]
+                            int sym = Coord::Sym::info[Coord::Sym::Raw::get(e)]
                                               .canon_sym;
                             mark(k, depth, sym_moves[sym][move]);
                         }
@@ -274,7 +285,8 @@ class PruneTable : private Table {
                         if (get_ext(i) != 3)
                             set_ext(i, 0);
             }
-            auto backsearch = depth >= Base && 2 * count > max;
+            auto backsearch = Coord::Sym::num_syms == NUM_SYMS && depth >= Base
+                    && 2 * count > max;
             for (long long i = 0; i < max; i++) {
                 if (get_ext(i) != (backsearch ? 3 : val(depth)))
                     continue;
@@ -282,12 +294,12 @@ class PruneTable : private Table {
                 Coord::set(c, i);
                 for (int m = 0; m < 18; m++)
                     if (!backsearch) {
-                        Cube d = c.move(m);
-                        mark(Coord::get(d), depth + 1);
-                        for (long long mask = Coord::Sym::stabiliser(d) & ~1ll;
-                                mask; mask &= mask - 1) {
-                            int s = std::countr_zero((unsigned long long)mask);
-                            mark(Coord::get(d.sym(s)), depth + 1);
+                        for (int side = 0; side < map_sides; side++) {
+                            Cube d = side ? c.pre_move(m) : c.move(m);
+                            mark(Coord::get(d), depth + 1);
+                            for (int s : Coord::Sym::stabiliser(d))
+                                if (s)
+                                    mark(Coord::get(d.sym(s)), depth + 1);
                         }
                     } else if (get_ext(Coord::get(c.move(m))) == val(depth)) {
                         mark(i, depth + 1);
@@ -308,7 +320,7 @@ class PruneTable : private Table {
 #else
         int map_depth = 6;
 #endif
-        Map map(23, map_depth);
+        Map map(map_capacity_log2, map_depth);
         move_t *moves = new move_t[map.capacity];
         memset(moves, EMPTY_MOVE, sizeof(move_t) * map.capacity);
         fill_map(map, moves, map_depth);
@@ -320,9 +332,7 @@ class PruneTable : private Table {
                 // visit the position
                 int eqv_class = Coord::Sym::get(c);
                 mutexes[eqv_class].lock();
-                for (unsigned long long mask = Coord::Sym::stabiliser(c); mask;
-                        mask &= mask - 1) {
-                    int s = std::countr_zero(mask);
+                for (int s : Coord::Sym::stabiliser(c)) {
                     long long i = index(c.sym(s));
                     int v = std::max(depth - Base, 0);
                     if (get_ext(i) > v)
@@ -346,11 +356,14 @@ class PruneTable : private Table {
                     Cube c;
                     Coord::set(c, map.key(i));
                     int move = moves[i], depth = map.val(i);
-                    if (depth > 0 && move_side(move) > 0) {
+                    if (Coord::Sym::num_syms == 48 && depth > 0
+                            && move_side(move) > 0) {
                         int s = 11;
                         c = c.sym(s);
                         move = sym_moves[s][move];
                     }
+                    if constexpr (Coord::Sym::num_syms != NUM_SYMS)
+                        dfs(~c, EMPTY_MOVE, depth);
                     dfs(c, move, depth);
                 }
                 if (i % gpool->length == 0)

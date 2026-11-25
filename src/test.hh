@@ -240,6 +240,7 @@ static void run_tests()
 
     test_solver<H48H11, 8, 11 - 3>();
     test_solver<H48H0, 8>();
+    test_solver<CPxEP, 8, 11>();
 
     fprintf(stderr, "all tests passed\n");
 }

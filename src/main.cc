@@ -87,7 +87,7 @@ int main(int argc, char **argv)
                 break;
             case 'e':
                 variant = parse_int(arg.value);
-                if (variant < 0 || 11 < variant)
+                if (variant < 0 || 20 < variant)
                     ERROR("invalid EO variant '%d'\n", variant);
                 break;
             case 'h':
@@ -162,6 +162,10 @@ int main(int argc, char **argv)
                 return std::make_unique<Solver<H48H11, 10, 1>>();
             case 11:
                 return std::make_unique<Solver<H48H11, 10, 0>>();
+            case 12:
+                return std::make_unique<Solver<CPxEP, 8, 11>>();
+            case 13:
+                return std::make_unique<Solver<CPxEP, 8, 8>>();
             default:
                 std::unreachable();
         }

@@ -217,7 +217,10 @@ inline void Cube::set_orbit(long long r)
 
 inline Cube Cube::sym(int s) const
 {
-    return compose_3(sym_cube[inv_sym[s]], v, sym_cube[s], s & 1);
+    ASSERT(0 <= s && s < 96);
+    Cube c = compose_3(
+            sym_cube[inv_sym[s % NUM_SYMS]], v, sym_cube[s % NUM_SYMS], s & 1);
+    return s < NUM_SYMS ? c : ~c;
 }
 
 inline Cube Cube::move(move_t move) const

@@ -128,7 +128,7 @@ class Solver : public SolverBase {
         return t;
     }();
 
-    int search(move_t *moves, Cube c, Cube d, int move, int target,
+    int search_48(move_t *moves, Cube c, Cube d, int move, int target,
             long long &nodes, float &bound_score)
     {
         int extra = INT_MAX;
@@ -308,6 +308,117 @@ class Solver : public SolverBase {
         return h ? extra : 0;
     }
 
+    int search_96(move_t *moves, Cube c, int move, int target, long long &nodes,
+            float &bound_score)
+    {
+        int extra = INT_MAX;
+        // TODO micro threading
+        auto dfs = [&](this auto &&self, Cube c, int move, int remaining,
+                           int h) -> int {
+            auto set_extra = [&extra](int over) -> void {
+                extra = std::min(extra, over);
+            };
+            nodes++;
+            if (c == Cube())
+                return 0;
+            if (!h)
+                h = 1;
+            if (h > remaining) {
+                set_extra(h - remaining);
+                return h;
+            }
+            // at the last move a child is a solution if and only if it is
+            // solved, making table lookups unnecessary
+            if (remaining == 1) {
+                unsigned mask = next_moves[move];
+                bool any = false;
+                for (; mask; mask &= mask - 1) {
+                    move_t m = std::countr_zero(mask);
+                    any = true;
+                    if (c.move(m) == Cube()) {
+                        moves[target - remaining] = m;
+                        return 0;
+                    }
+                }
+                // a child that is not solved needs at least one more move
+                if (any)
+                    set_extra(1);
+                return h;
+            }
+            // initialise child array
+            struct Child {
+                Cube cube;
+                long long i;
+                int h;
+                move_t move;
+                bool skip = true;
+            } children[NUM_MOVES] { };
+            // max heuristic value for each face
+            int face_max[6] { };
+            unsigned mask = next_moves[move];
+            for (; mask; mask &= mask - 1) {
+                move_t m = std::countr_zero(mask);
+                Child &child = children[m];
+                child.skip = false;
+                child.move = m;
+                child.cube = c.move(m);
+            }
+            if (remaining > Base + 3)
+                goto recurse;
+            for (Child &child : children) {
+                if (child.skip)
+                    continue;
+                child.i = Prune::index(child.cube);
+                prune.prefetch(child.i);
+            }
+            for (Child &child : children) {
+                if (child.skip)
+                    continue;
+                child.h = prune.lookup(child.i);
+                bound_score += bound_weight[child.h];
+                auto &fm = face_max[move_face(child.move)];
+                fm = std::max(fm, child.h);
+                h = std::max(h, child.h - 1);
+                if (child.h > remaining - 1) {
+                    child.skip = true;
+                    set_extra(child.h - remaining + 1);
+                    if (h > remaining)
+                        return h;
+                    continue;
+                }
+            }
+        recurse:
+            for (const Child &child : children) {
+                if (child.skip)
+                    continue;
+                // if a position p * x requires N moves to solve, then its
+                // siblings: p * x2 == p * x * x and p * x3 == p * x * x2,
+                // require at least N-1 moves to solve
+                int fm = face_max[move_face(child.move)];
+                if (fm > remaining) {
+                    set_extra(fm - remaining);
+                    continue;
+                }
+                moves[target - remaining] = child.move;
+                int ch = self(child.cube, child.move, remaining - 1,
+                        std::max(child.h, h - 1));
+                if (!ch)
+                    return 0;
+                h = std::max(h, ch - 1);
+                if (h > remaining) {
+                    set_extra(h - remaining);
+                    return h;
+                }
+            }
+            if (h > remaining)
+                set_extra(h - remaining);
+            return h;
+        };
+        int h = prune.lookup(Prune::index(c));
+        h = dfs(c, move, target, h);
+        return h ? extra : 0;
+    }
+
 public:
     ~Solver() override = default;
 
@@ -319,13 +430,21 @@ public:
     void solve(Cube c, move_t *moves, int &length,
             long long *nodes_ptr = nullptr) override
     {
-        Cube d = ~c;
+        constexpr bool use_inverse = Coord::Sym::num_syms == 48;
+        Cube d;
+        if constexpr (use_inverse)
+            d = ~c;
         long long nodes = 0;
         float bound_score = 0;
         length = 0;
         while (length < SearchQueue::depth) {
-            int diff = search(
-                    moves, c, d, EMPTY_MOVE, length, nodes, bound_score);
+            int diff;
+            if constexpr (use_inverse)
+                diff = search_48(
+                        moves, c, d, EMPTY_MOVE, length, nodes, bound_score);
+            else
+                diff = search_96(
+                        moves, c, EMPTY_MOVE, length, nodes, bound_score);
             if (!diff)
                 return;
             length += diff;
@@ -340,17 +459,28 @@ public:
                 while (!done
                         && (i = std::atomic_fetch_add(&start, 1))
                                 < queue.length) {
-                    Cube normal = c, inverse = d;
+                    Cube normal = c, inverse;
+                    if constexpr (use_inverse)
+                        inverse = d;
                     for (int j = 0; j < SearchQueue::depth; j++) {
                         thread_moves[j] = queue[i].moves[j];
                         normal = normal.move(thread_moves[j]);
-                        inverse = inverse.pre_move(thread_moves[j]);
+                        if constexpr (use_inverse)
+                            inverse = inverse.pre_move(thread_moves[j]);
                     }
                     float thread_bound_score = 0;
-                    if (!search(thread_moves + SearchQueue::depth, normal,
+                    int r;
+                    if constexpr (use_inverse)
+                        r = search_48(thread_moves + SearchQueue::depth, normal,
                                 inverse, thread_moves[SearchQueue::depth - 1],
                                 length - SearchQueue::depth, thread_nodes,
-                                thread_bound_score)) {
+                                thread_bound_score);
+                    else
+                        r = search_96(thread_moves + SearchQueue::depth, normal,
+                                thread_moves[SearchQueue::depth - 1],
+                                length - SearchQueue::depth, thread_nodes,
+                                thread_bound_score);
+                    if (!r) {
                         // check if another thread got here
                         if (std::atomic_exchange(&done, 1) != 0)
                             break;
