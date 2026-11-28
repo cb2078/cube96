@@ -303,10 +303,7 @@ struct SymCoordDedup {
 
     static long long get(Cube c)
     {
-        auto &idx = index[Head::get(c)];
-        int s = idx.sym;
-        // TODO function for getting an entry given an idx
-        auto &entry = entry_table[idx.row][Tail::get(c.sym(s))];
+        auto [idx, s, entry] = info(c);
         return idx.base + entry.offset;
     }
 
@@ -319,9 +316,7 @@ struct SymCoordDedup {
 
     static int canon_sym(Cube c)
     {
-        auto &idx = index[Head::get(c)];
-        int s = idx.sym;
-        auto &entry = entry_table[idx.row][Tail::get(c.sym(s))];
+        auto [idx, s, entry] = info(c);
         int t = entry.sym;
         // TODO function for doing s % NUM_SYMS quickly
         return sym_table[s % NUM_SYMS][t % NUM_SYMS]
@@ -391,6 +386,14 @@ private:
         uint16_t head;
         uint16_t tail;
     } *to_rep = nullptr;
+
+    static std::tuple<Idx &, int, Entry &> info(Cube c)
+    {
+        auto &idx = index[Head::get(c)];
+        int s = idx.sym;
+        auto &entry = entry_table[idx.row][Tail::get(c.sym(s))];
+        return { idx, s, entry };
+    }
 
     static void fill()
     {
