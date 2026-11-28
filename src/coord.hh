@@ -31,6 +31,20 @@ concept CSymCoord = CCoord<T> && T::type == CoordType::SYM;
 template<typename T>
 concept CSymCompCoord = CCoord<T> && T::type == CoordType::SYM_COMP;
 
+struct StubCoord {
+    static constexpr auto type = CoordType::RAW;
+    static constexpr long long max = 1;
+
+    static long long get(const Cube)
+    {
+        return 0;
+    }
+
+    static void set(Cube &, long long)
+    {
+    }
+};
+
 template<long long _max, auto _get, auto _set>
 struct RawCoord {
     static constexpr auto type = CoordType::RAW;
@@ -71,12 +85,67 @@ struct CompCoord<Head, Tails...> {
     }
 };
 
+struct StabiliserRange {
+    unsigned long long mask;
+    bool antisymmetric;
+
+    struct Iterator {
+        unsigned long long mask;
+        bool antisymmetric;
+        int value;
+
+        Iterator(unsigned long long mask, bool antisymmetric) :
+            mask(mask), antisymmetric(antisymmetric)
+        {
+            set_val();
+        }
+
+        int operator*() const
+        {
+            return value;
+        }
+
+        Iterator &operator++()
+        {
+            if (antisymmetric && value < NUM_SYMS)
+                value += NUM_SYMS;
+            else {
+                mask &= mask - 1;
+                set_val();
+            }
+            return *this;
+        }
+
+        bool operator!=(const Iterator &o) const
+        {
+            return value != o.value;
+        }
+
+    private:
+        void set_val()
+        {
+            value = mask ? std::countr_zero(mask) : -1;
+        }
+    };
+
+    Iterator begin() const
+    {
+        return { mask, antisymmetric };
+    }
+
+    Iterator end() const
+    {
+        return { 0, antisymmetric };
+    }
+};
+
 template<int _orbits, CRawCoord _Raw, int _num_syms>
 struct SymCoord {
     using Raw = _Raw;
 
     static constexpr auto type = CoordType::SYM;
     static constexpr auto max = _orbits;
+    static constexpr auto orbits = _orbits;
     static constexpr int num_syms = _num_syms;
 
     static long long get(Cube c)
@@ -89,75 +158,14 @@ struct SymCoord {
         Raw::set(c, to_rep[r]);
     }
 
-    // TODO sym coord deduplication
-    static constexpr auto orbits = _orbits;
-    static inline struct SymInfo {
-        using T = unsigned;
-        // TODO can this be made as small as possible by
-        T eqv_class : std::bit_width((unsigned)orbits);
-        T canon_sym : std::bit_width((unsigned)num_syms);
-        T depth : sizeof(T) * 8 - std::bit_width((unsigned)orbits)
-                - std::bit_width((unsigned)num_syms);
-    } *info = nullptr;
-    static_assert(sizeof(*info) == sizeof(typename SymInfo::T));
-    static inline int *to_rep = nullptr;
-    static inline unsigned long long *stabilisers = nullptr;
-
-    // also do a move range
-    struct StabiliserRange {
-        unsigned long long mask;
-
-        struct Iterator {
-            unsigned long long mask;
-            int value;
-
-            Iterator(unsigned long long mask) : mask(mask)
-            {
-                set_val();
-            }
-
-            int operator*() const
-            {
-                return value;
-            }
-
-            Iterator &operator++()
-            {
-                if (num_syms == 96 && value < 48)
-                    value += 48;
-                else {
-                    mask &= mask - 1;
-                    set_val();
-                }
-                return *this;
-            }
-
-            bool operator!=(const Iterator &o) const
-            {
-                return value != o.value;
-            }
-
-        private:
-            void set_val()
-            {
-                value = mask ? std::countr_zero(mask) : -1;
-            }
-        };
-
-        Iterator begin() const
-        {
-            return { mask };
-        }
-
-        Iterator end() const
-        {
-            return { 0ull };
-        }
-    };
+    static int canon_sym(Cube c)
+    {
+        return info[Raw::get(c)].canon_sym;
+    }
 
     static StabiliserRange stabiliser(Cube c)
     {
-        return { stabilisers[Raw::get(c)] };
+        return { stabilisers[Raw::get(c)], num_syms == 96 };
     }
 
     static void init()
@@ -190,11 +198,24 @@ struct SymCoord {
     }
 
 private:
+    // TODO sym coord deduplication for non antisymmetric coordinates
+    static inline struct SymInfo {
+        using T = uint32_t;
+        T eqv_class : std::bit_width((unsigned)orbits);
+        T canon_sym : std::bit_width((unsigned)num_syms);
+        T depth : sizeof(T) * 8 - std::bit_width((unsigned)orbits)
+                - std::bit_width((unsigned)num_syms);
+    } *info = nullptr;
+    static_assert(sizeof(*info) == sizeof(typename SymInfo::T));
+    static inline int *to_rep = nullptr;
+    static inline unsigned long long *stabilisers = nullptr;
+
     static void fill_sym_table()
     {
         if constexpr (num_syms == 48)
             fill_sym_table_bfs();
         else
+            // TODO is it possible to not use the for 96 syms?
             fill_sym_table_scan();
     }
 
@@ -269,6 +290,174 @@ private:
     }
 };
 
+template<int _orbits, CRawCoord _Head, CRawCoord _Tail, int _num_syms,
+        int unique_entry_rows>
+struct SymCoordDedup {
+    using Head = _Head;
+    using Tail = _Tail;
+
+    static constexpr auto type = CoordType::SYM;
+    static constexpr auto max = _orbits;
+    static constexpr auto orbits = _orbits;
+    static constexpr auto num_syms = _num_syms;
+
+    static long long get(Cube c)
+    {
+        auto &idx = index[Head::get(c)];
+        int s = idx.sym;
+        // TODO function for getting an entry given an idx
+        auto &entry = entry_table[idx.row][Tail::get(c.sym(s))];
+        return idx.base + entry.offset;
+    }
+
+    static void set(Cube &c, long long r)
+    {
+        // NOTE the order of this depends on what is the head / tail
+        Head::set(c, to_rep[r].head);
+        Tail::set(c, to_rep[r].tail);
+    }
+
+    static int canon_sym(Cube c)
+    {
+        auto &idx = index[Head::get(c)];
+        int s = idx.sym;
+        auto &entry = entry_table[idx.row][Tail::get(c.sym(s))];
+        int t = entry.sym;
+        // TODO function for doing s % NUM_SYMS quickly
+        return sym_table[s % NUM_SYMS][t % NUM_SYMS]
+                + NUM_SYMS * ((s >= NUM_SYMS) ^ (t >= NUM_SYMS));
+    }
+
+    static StabiliserRange stabiliser(Cube c)
+    {
+        long long r = get(c);
+        unsigned long long mask = 0;
+        for (int s = 0; s < NUM_SYMS; s++)
+            if (get(c.sym(s)) == r)
+                mask |= 1ull << s;
+        return { mask, num_syms == 96 };
+    }
+
+    static void init()
+    {
+        static bool initialised = 0;
+        if (initialised)
+            return;
+        initialised = 1;
+        to_rep = (decltype(to_rep))malloc(sizeof(*to_rep) * orbits);
+        FILE *fp;
+        char filename[256];
+        sprintf(filename, "data/%s.sym.bin", coord_name<SymCoordDedup>);
+        if (!NO_INPUT && (fp = fopen(filename, "rb"))) {
+            fread(index, sizeof(*index), Head::max, fp);
+            fread(entry_table[0].data(), sizeof(Entry),
+                    unique_entry_rows * Tail::max, fp);
+            fread(to_rep, sizeof(*to_rep), orbits, fp);
+            LOG("read '%s'\n", filename);
+        } else if ((fp = fopen(filename, "wb"))) {
+            fill();
+            fwrite(index, sizeof(*index), Head::max, fp);
+            fwrite(entry_table[0].data(), sizeof(Entry),
+                    unique_entry_rows * Tail::max, fp);
+            fwrite(to_rep, sizeof(*to_rep), orbits, fp);
+            LOG("wrote '%s'\n", filename);
+        } else
+            ERROR("couldn't write '%s'\n", filename);
+        fclose(fp);
+    }
+
+private:
+    static inline struct Idx {
+        using T = uint64_t;
+        T base : std::bit_width((unsigned)orbits);
+        T row : std::bit_width((unsigned)unique_entry_rows);
+        T sym : std::bit_width((unsigned)num_syms);
+    } index[Head::max];
+    static_assert(sizeof(Idx) == sizeof(typename Idx::T));
+
+    struct Entry {
+        using T = uint32_t;
+        T offset : std::bit_width((unsigned)Tail::max);
+        T sym : std::bit_width((unsigned)num_syms);
+        bool operator==(const Entry &) const = default;
+    };
+    static_assert(sizeof(Entry) == sizeof(typename Entry::T));
+    using EntryRow = std::array<Entry, Tail::max>;
+    // TODO malloc this
+    static inline EntryRow entry_table[unique_entry_rows];
+
+    // TODO use a composite coordinate for the head and tail
+    static inline struct ToRep {
+        uint16_t head;
+        uint16_t tail;
+    } *to_rep = nullptr;
+
+    static void fill()
+    {
+        int base = 0, rows = 0;
+        for (int i = 0; i < Head::max; i++) {
+            // find the representitive of the head coordinate
+            Cube c;
+            Head::set(c, i);
+            auto [c_c, s_c, i_c] = c.canonicalise_coord(num_syms, Head::get);
+            auto &idx = index[i];
+            idx.sym = s_c;
+            // if our coordintae is not equal to its representitive, use its
+            // representitives base and row values
+            if (i_c < i) {
+                idx.base = index[i_c].base;
+                idx.row = index[i_c].row;
+                // TODO message in print_completion
+                print_completion(i, Head::max);
+                continue;
+            }
+            // otherwise set the base to a new coordinate and fill the offsets
+            // and symmetries
+            idx.base = base;
+            EntryRow row;
+            int offset = 0;
+            for (int j = 0; j < Tail::max; j++) {
+                // find the representive of the tail coordinate
+                Cube c;
+                Head::set(c, i);
+                Tail::set(c, j);
+                auto [c_c, s_c, i_c]
+                        = c.canonicalise_coord(num_syms, [](Cube c) {
+                              // canonicalise by the head and then the tail
+                              return Head::get(c) * Tail::max + Tail::get(c);
+                          });
+                row[j].sym = s_c;
+                int j_c = Tail::get(c_c);
+                // if the tail coordinate is not equal to its representive, use
+                // its representitives offset
+                if (j_c < j)
+                    row[j].offset = row[j_c].offset;
+                // otherwise increment the current offset
+                else {
+                    to_rep[base + offset] = { (uint16_t)i, (uint16_t)j };
+                    row[j].offset = offset++;
+                }
+            }
+            base += offset;
+            // if our row of entries is equal to an existing one, use that
+            // instead
+            EntryRow *row_end = entry_table + rows;
+            EntryRow *row_id = std::find(entry_table, row_end, row);
+            if (row_id == row_end) {
+                ASSERT(rows < unique_entry_rows);
+                *row_id = row;
+                rows++;
+            }
+            idx.row = row_id - entry_table;
+            print_completion(i, Head::max);
+        }
+        clear_stderr();
+        LOG("%s orbits=%d rows=%d\n", coord_name<SymCoordDedup>, base, rows);
+        ASSERT(base == orbits);
+        ASSERT(rows == unique_entry_rows);
+    }
+};
+
 template<CSymCoord _Sym, CRawCoord _Raw>
 struct SymCompCoord {
     using Raw = _Raw;
@@ -279,10 +468,8 @@ struct SymCompCoord {
 
     static long long get(Cube c)
     {
-        long long r = Sym::Raw::get(c);
-        c = c.sym(Sym::info[r].canon_sym);
-        r = Sym::info[r].eqv_class;
-        return r * Raw::max + Raw::get(c);
+        c = c.sym(Sym::canon_sym(c));
+        return Sym::get(c) * Raw::max + Raw::get(c);
     }
 
     static void set(Cube &c, long long r)
@@ -307,12 +494,17 @@ using H48H0 = SymCompCoord<CoCsepSym, Esep>;
 using H48H11 = SymCompCoord<CoCsepSym, CompCoord<Eo, Esep>>;
 
 using CPSym = SymCoord<654, CP, 96>;
-using CPxEP = SymCompCoord<CPSym, EP>;
+using CPEP = SymCompCoord<CPSym, EP>;
+
+using CpCoSym = SymCoordDedup<934778, CP, Co, 96, 338>;
+using CpCo = SymCompCoord<CpCoSym, StubCoord>;
 
 // clang-format off
 template<> inline const char *coord_name<CoCsepSym::Raw> = "co_csep";
 template<> inline const char *coord_name<H48H0> = "h48h0";
 template<> inline const char *coord_name<H48H11> = "h48h11";
 template<> inline const char *coord_name<CP> = "cp";
-template<> inline const char *coord_name<CPxEP> = "cp_ep";
+template<> inline const char *coord_name<CPEP> = "cp_ep";
+template<> inline const char *coord_name<CpCoSym> = "cp_co";
+template<> inline const char *coord_name<CpCo> = "cp_co";
 // clang-format on

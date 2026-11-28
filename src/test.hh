@@ -238,9 +238,12 @@ static void run_tests()
     test_coord<CP>("cp");
     test_coord<EP>("ep");
 
+    // TODO tests for sym coords
+
     test_solver<H48H11, 8, 11 - 3>();
     test_solver<H48H0, 8>();
-    test_solver<CPxEP, 8, 11>();
+    test_solver<CPEP, 8, 11>();
+    test_solver<CpCo, 7, 0>();
 
     fprintf(stderr, "all tests passed\n");
 }

@@ -217,6 +217,7 @@ inline void Cube::set_orbit(long long r)
 
 inline Cube Cube::sym(int s) const
 {
+    // TODO make this a no-op when s==0
     ASSERT(0 <= s && s < 96);
     Cube c = compose_3(
             sym_cube[inv_sym[s % NUM_SYMS]], v, sym_cube[s % NUM_SYMS], s & 1);

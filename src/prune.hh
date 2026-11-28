@@ -239,14 +239,13 @@ class PruneTable : private Table {
                                 continue;
                             // is it possible to not skip the last move
                             // optimisation for 96 syms?
-                            if (Coord::Sym::num_syms != 48) {
+                            if constexpr (Coord::Sym::num_syms != 48) {
                                 mark(k, depth, EMPTY_MOVE);
                                 continue;
                             }
                             // transform the move by the symmetry
                             int move = sym_moves[s][m];
-                            int sym = Coord::Sym::info[Coord::Sym::Raw::get(e)]
-                                              .canon_sym;
+                            int sym = Coord::Sym::canon_sym(e);
                             mark(k, depth, sym_moves[sym][move]);
                         }
                     }
@@ -305,6 +304,7 @@ class PruneTable : private Table {
                         mark(i, depth + 1);
                         break;
                     }
+                // TODO use the count as progress, not the iteration index
                 print_completion(depth * max + i, (max_depth - 1) * max);
             }
         }

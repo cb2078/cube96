@@ -142,17 +142,36 @@ public:
         return parity(a, 12) == parity(a + 16, 8);
     }
 
-    Cube cube_canonicalise(int *sym) const
+    std::tuple<Cube, int> canonicalise(int num_syms) const
     {
-        ASSERT(sym);
-        *sym = 0;
-        Cube r = *this;
-        for (int s = 1; s < NUM_SYMS; s++)
-            if (Cube y = this->sym(s); y < r) {
-                r = y;
-                *sym = s;
+        Cube c_c;
+        int s_c;
+        for (int s = 0; s < num_syms; s++) {
+            Cube c = sym(s);
+            if (s == 0 || c < c_c) {
+                c_c = c;
+                s_c = s;
             }
-        return r;
+        }
+        return { c_c, s_c };
+    }
+
+    std::tuple<Cube, int, long long> canonicalise_coord(
+            int num_syms, long long (*get)(Cube)) const
+    {
+        Cube c_c;
+        int s_c;
+        long long i_c;
+        for (int s = 0; s < num_syms; s++) {
+            Cube c = this->sym(s);
+            long long i = get(c);
+            if (s == 0 || i < i_c) {
+                c_c = c;
+                s_c = s;
+                i_c = i;
+            }
+        }
+        return { c_c, s_c, i_c };
     }
 
     unsigned long long stabiliser() const

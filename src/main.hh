@@ -1,5 +1,6 @@
 #pragma once
 
+#include <algorithm>
 #include <array>
 #include <atomic>
 #include <bit>
@@ -17,6 +18,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <thread>
+#include <utility>
 #include <vector>
 
 #define ASSERT(cond)                                                           \

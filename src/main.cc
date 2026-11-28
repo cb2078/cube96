@@ -163,9 +163,11 @@ int main(int argc, char **argv)
             case 11:
                 return std::make_unique<Solver<H48H11, 10, 0>>();
             case 12:
-                return std::make_unique<Solver<CPxEP, 8, 11>>();
+                return std::make_unique<Solver<CPEP, 8, 11>>();
             case 13:
-                return std::make_unique<Solver<CPxEP, 8, 8>>();
+                return std::make_unique<Solver<CPEP, 8, 8>>();
+            case 14:
+                return std::make_unique<Solver<CpCo, 7, 0>>();
             default:
                 std::unreachable();
         }
