@@ -287,23 +287,22 @@ class PruneTable : private Table {
             auto backsearch = Coord::Sym::num_syms == NUM_SYMS && depth >= Base
                     && 2 * count > max;
             for (long long i = 0; i < max; i++) {
+                print_completion(depth * max + i, (max_depth - 1) * max);
                 if (get_ext(i) != (backsearch ? 3 : val(depth)))
                     continue;
                 Cube c;
                 Coord::set(c, i);
                 for (int m = 0; m < 18; m++)
-                    if (!backsearch) {
+                    if (!backsearch)
                         for (int side = 0; side < map_sides; side++) {
                             Cube d = side ? c.pre_move(m) : c.move(m);
                             for (int s : Coord::Sym::stabiliser(d))
                                 mark(Coord::get(d.sym(s)), depth + 1);
                         }
-                    } else if (get_ext(Coord::get(c.move(m))) == val(depth)) {
+                    else if (get_ext(Coord::get(c.move(m))) == val(depth)) {
                         mark(i, depth + 1);
                         break;
                     }
-                // TODO use the count as progress, not the iteration index
-                print_completion(depth * max + i, (max_depth - 1) * max);
             }
         }
         clear_stderr();
