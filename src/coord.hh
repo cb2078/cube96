@@ -1,7 +1,6 @@
 #pragma once
 
 #include "cube.hh"
-#include "data.hh"
 #include "main.hh"
 #include "moves.hh"
 

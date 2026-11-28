@@ -55,7 +55,12 @@ static int VERBOSE = 1;
 
 static int NO_INPUT = 0;
 
-static inline bool parity(auto *a, int n)
+#define NUM_CORNERS 8
+#define NUM_EDGES 12
+#define NUM_CUBIES 20
+#define NUM_SYMS 48
+
+static constexpr int parity(auto *a, int n)
 {
     int r = 0;
     for (int j = 0; j < n; j++)

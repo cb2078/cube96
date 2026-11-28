@@ -3,14 +3,11 @@
 #include "args.hh"
 #include "coord.hh"
 #include "cube.hh"
-#include "data.hh"
 #include "moves.hh"
 #include "pool.hh"
 #include "prune.hh"
 #include "solver.hh"
 #include "test.hh"
-
-#include "cube.cc"
 
 static const Option options[] = {
     // clang-format off

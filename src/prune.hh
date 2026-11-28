@@ -2,7 +2,6 @@
 
 #include "coord.hh"
 #include "cube.hh"
-#include "data.hh"
 #include "main.hh"
 #include "moves.hh"
 #include "pool.hh"

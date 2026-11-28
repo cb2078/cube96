@@ -42,16 +42,16 @@ if(NOT MSVC)
   target_compile_options(meta PRIVATE -fno-tree-vectorize)
 endif()
 
-set(DATA_HH "${CMAKE_CURRENT_SOURCE_DIR}/src/data.hh")
+set(CONST_CUBES_HH "${CMAKE_CURRENT_SOURCE_DIR}/src/const-cubes.hh")
 
 add_custom_command(
-  OUTPUT "${DATA_HH}"
+  OUTPUT "${CONST_CUBES_HH}"
   DEPENDS meta
   COMMAND meta
   WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/src"
   VERBATIM
 )
 
-set_source_files_properties(src/main.cc PROPERTIES OBJECT_DEPENDS "${DATA_HH}")
+set_source_files_properties(src/main.cc PROPERTIES OBJECT_DEPENDS "${CONST_CUBES_HH}")
 
 add_executable(main src/main.cc)
