@@ -295,10 +295,8 @@ class PruneTable : private Table {
                     if (!backsearch) {
                         for (int side = 0; side < map_sides; side++) {
                             Cube d = side ? c.pre_move(m) : c.move(m);
-                            mark(Coord::get(d), depth + 1);
                             for (int s : Coord::Sym::stabiliser(d))
-                                if (s)
-                                    mark(Coord::get(d.sym(s)), depth + 1);
+                                mark(Coord::get(d.sym(s)), depth + 1);
                         }
                     } else if (get_ext(Coord::get(c.move(m))) == val(depth)) {
                         mark(i, depth + 1);
