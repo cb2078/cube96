@@ -339,6 +339,8 @@ struct SymCoordDedup {
         if (initialised)
             return;
         initialised = 1;
+        entry_table = (decltype(entry_table))malloc(
+                sizeof(*entry_table) * unique_entry_rows);
         to_rep = (decltype(to_rep))malloc(sizeof(*to_rep) * orbits);
         FILE *fp;
         char filename[256];
@@ -378,8 +380,7 @@ private:
     };
     static_assert(sizeof(Entry) == sizeof(typename Entry::T));
     using EntryRow = std::array<Entry, Tail::max>;
-    // TODO malloc this
-    static inline EntryRow entry_table[unique_entry_rows];
+    static inline EntryRow *entry_table = nullptr;
 
     // TODO use a composite coordinate for the head and tail
     static inline struct ToRep {
