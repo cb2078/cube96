@@ -14,6 +14,17 @@ public:
     struct QueueNode {
         unsigned key;
         move_t moves[depth];
+
+        void set_key(float bound_score)
+        {
+            // the ratio of canonical sequences starting with U/R/F to ones
+            // starting with D/L/B is sqrt(3):sqrt(2); 47525:58206 approximates
+            // this
+            float f = bound_score
+                    * (move_face(moves[depth - 1]) < 3 ? 47525.f : 58206.f);
+            // store the key in a 32 bit integer so it can be used in radix sort
+            key = std::bit_cast<unsigned>(f);
+        }
     };
     static_assert(sizeof(QueueNode) == 8);
 
@@ -57,15 +68,6 @@ public:
     const QueueNode &operator[](int i) const
     {
         return entries[i];
-    }
-
-    static unsigned make_key(float bound_score, move_t last)
-    {
-        // the ratio of canonical sequences starting with U/R/F to ones starting
-        // with D/L/B is sqrt(3):sqrt(2); 47525:58206 approximates this
-        float f = bound_score * (move_face(last) < 3 ? 47525.f : 58206.f);
-        // store the key in a 32 bit integer so it can be used in radix sort
-        return std::bit_cast<unsigned>(f);
     }
 
     void sort()
@@ -485,10 +487,8 @@ public:
                         if (std::atomic_exchange(&done, 1) != 0)
                             break;
                         memcpy(moves, thread_moves, sizeof(move_t) * (length));
-                    } else {
-                        queue[i].key = SearchQueue::make_key(thread_bound_score,
-                                queue[i].moves[SearchQueue::depth - 1]);
-                    }
+                    } else
+                        queue[i].set_key(thread_bound_score);
                 }
                 std::atomic_ref<long long>(nodes).fetch_add(thread_nodes);
             });
