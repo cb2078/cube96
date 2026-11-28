@@ -190,7 +190,7 @@ int main(void)
             }
     fprintf(fp,
             "\n"
-            "constexpr int inv_sym[] = {\n");
+            "constexpr char inv_sym[] = {\n");
     for (int k = 0; k < 2; k++)
         for (int i = 0; i < 3; i++) {
             fprintf(fp, "    ");
@@ -198,9 +198,7 @@ int main(void)
                 fprintf(fp, "%2d, ", inv_sym[i * 16 + j] + k * NUM_SYMS);
             fprintf(fp, "\n");
         }
-    fprintf(fp,
-            "};\n"
-            "\n");
+    fprintf(fp, "};\n");
 
     // sym table
 
@@ -214,8 +212,7 @@ int main(void)
                     break;
                 }
         }
-    // TODO is it worth making some of these arrays use smaller types
-    write_2d_array(sym_table, "int", "sym_table");
+    write_2d_array(sym_table, "char", "sym_table");
 
     // sym conjugates
 
@@ -224,11 +221,13 @@ int main(void)
         for (int j = 0; j < NUM_SYMS; j++)
             // conjugate i by j: ~j * i * j
             sym_conjugate[i][j] = sym_table[inv_sym[j]][sym_table[i][j]];
-    write_2d_array(sym_conjugate, "int", "sym_conjugate");
+    write_2d_array(sym_conjugate, "char", "sym_conjugate");
 
     // symmetries of moves
 
-    fprintf(fp, "constexpr int sym_moves[NUM_SYMS][NUM_MOVES] = {\n");
+    fprintf(fp,
+            "\n"
+            "constexpr move_t sym_moves[NUM_SYMS][NUM_MOVES] = {\n");
     for (int i = 0; i < NUM_SYMS; i++) {
         fprintf(fp, "    {");
         for (int j = 0; j < NUM_MOVES; j++) {
