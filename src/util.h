@@ -1,7 +1,6 @@
 #pragma once
 
 #include "main.hh"
-#include <algorithm>
 
 template<typename T>
 constexpr T bit_reverse(T x, int n)

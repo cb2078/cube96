@@ -60,6 +60,52 @@ static int NO_INPUT = 0;
 #define NUM_CUBIES 20
 #define NUM_SYMS 48
 
+template<std::size_t n>
+struct string_literal {
+    char c_str[n];
+
+    constexpr string_literal(const char (&s)[n])
+    {
+        std::copy_n(s, n, c_str);
+    }
+
+    constexpr operator const char *() const
+    {
+        return c_str;
+    }
+};
+
+template<const char *s, const char *t>
+constexpr const char *string_concat()
+{
+    auto len = [](const char *x) {
+        std::size_t n = 0;
+        while (x[n] != '\0')
+            ++n;
+        return n;
+    };
+    constexpr std::size_t n = len(s), m = len(t), sep = n && m;
+    static constexpr auto buf = [] {
+        std::array<char, n + sep + m + 1> a { };
+        size_t i = 0;
+        for (size_t j = 0; j < n; ++j)
+            a[i++] = s[j];
+        if (sep)
+            a[i++] = '_';
+        for (size_t j = 0; j < m; ++j)
+            a[i++] = t[j];
+        a[i] = '\0';
+        return a;
+    }();
+    return buf.data();
+}
+
+template<const char *s, string_literal t>
+constexpr const char *string_concat()
+{
+    return string_concat<s, (const char *)t>();
+}
+
 static constexpr int parity(auto *a, int n)
 {
     int r = 0;

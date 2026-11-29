@@ -4,9 +4,6 @@
 #include "main.hh"
 #include "moves.hh"
 
-template<class>
-inline const char *coord_name;
-
 enum class CoordType {
     RAW,
     SYM,
@@ -16,6 +13,7 @@ enum class CoordType {
 template<typename T>
 concept CCoord = requires(Cube c, long long r) {
     { T::type } -> std::convertible_to<CoordType>;
+    { T::name } -> std::convertible_to<const char *>;
     { T::max } -> std::convertible_to<long long>;
     { T::get(c) } -> std::convertible_to<long long>;
     { T::set(c, r) } -> std::same_as<void>;
@@ -32,6 +30,10 @@ concept CSymCompCoord = CCoord<T> && T::type == CoordType::SYM_COMP;
 
 struct StubCoord {
     static constexpr auto type = CoordType::RAW;
+    static constexpr const char *name = [] {
+        static constexpr char buf[1] = { };
+        return buf;
+    }();
     static constexpr long long max = 1;
 
     static long long get(const Cube)
@@ -44,10 +46,11 @@ struct StubCoord {
     }
 };
 
-template<long long _max, auto _get, auto _set>
+template<string_literal _name, long long _max, auto _get, auto _set>
 struct RawCoord {
     static constexpr auto type = CoordType::RAW;
-    static constexpr auto max = _max;
+    static constexpr const char *name = _name;
+    static constexpr long long max = _max;
 
     static long long get(const Cube c)
     {
@@ -72,7 +75,8 @@ struct CompCoord<_Head, Tails...> {
     using Tail = CompCoord<Tails...>;
 
     static constexpr auto type = CoordType::RAW;
-    static constexpr auto max = Head::max * Tail::max;
+    static constexpr const char *name = string_concat<Head::name, Tail::name>();
+    static constexpr long long max = Head::max * Tail::max;
 
     static long long get(Cube c)
     {
@@ -146,7 +150,8 @@ struct SymCoord {
     using Raw = _Raw;
 
     static constexpr auto type = CoordType::SYM;
-    static constexpr auto max = _orbits;
+    static constexpr const char *name = string_concat<Raw::name, "sym">();
+    static constexpr long long max = _orbits;
     static constexpr auto orbits = _orbits;
     static constexpr int num_syms = _num_syms;
 
@@ -178,7 +183,7 @@ struct SymCoord {
         initialised = 1;
         FILE *fp;
         char filename[256];
-        sprintf(filename, "data/%s.sym.bin", coord_name<Raw>);
+        sprintf(filename, "data/%s.sym.bin", name);
         info = (decltype(info))malloc(sizeof(*info) * Raw::max);
         to_rep = (decltype(to_rep))malloc(sizeof(*to_rep) * orbits);
         stabilisers = (decltype(stabilisers))malloc(
@@ -257,7 +262,7 @@ private:
                 q.emplace(Raw::get(c.move(m)), depth + 1);
         }
         clear_stderr();
-        LOG("%s orbits=%d\n", coord_name<Raw>, eqv_class);
+        LOG("%s orbits=%d\n", name, eqv_class);
         ASSERT(eqv_class == orbits);
     }
 
@@ -287,7 +292,7 @@ private:
             print_completion(i, Raw::max);
         }
         clear_stderr();
-        LOG("%s orbits=%d\n", coord_name<Raw>, eqv_class);
+        LOG("%s orbits=%d\n", name, eqv_class);
         ASSERT(eqv_class == orbits);
     }
 };
@@ -295,7 +300,8 @@ private:
 template<int _orbits, CRawCoord Comp, int _num_syms, int unique_entry_rows>
 struct SymCoordDedup {
     static constexpr auto type = CoordType::SYM;
-    static constexpr auto max = _orbits;
+    static constexpr const char *name = string_concat<Comp::name, "sym">();
+    static constexpr long long max = _orbits;
     static constexpr auto orbits = _orbits;
     static constexpr auto num_syms = _num_syms;
 
@@ -340,7 +346,7 @@ struct SymCoordDedup {
         to_rep = (decltype(to_rep))malloc(sizeof(*to_rep) * orbits);
         FILE *fp;
         char filename[256];
-        sprintf(filename, "data/%s.sym.bin", coord_name<SymCoordDedup>);
+        sprintf(filename, "data/%s.sym.bin", name);
         if (!NO_INPUT && (fp = fopen(filename, "rb"))) {
             fread(index, sizeof(*index), Comp::Head::max, fp);
             fread(entry_table[0].data(), sizeof(Entry),
@@ -444,7 +450,7 @@ private:
             print_completion(i, Comp::Head::max);
         }
         clear_stderr();
-        LOG("%s orbits=%d rows=%d\n", coord_name<SymCoordDedup>, base, rows);
+        LOG("%s orbits=%d rows=%d\n", name, base, rows);
         ASSERT(base == orbits);
         ASSERT(rows == unique_entry_rows);
     }
@@ -456,7 +462,8 @@ struct SymCompCoord {
     using Sym = _Sym;
 
     static constexpr auto type = CoordType::SYM_COMP;
-    static constexpr auto max = Sym::orbits * Raw::max;
+    static constexpr const char *name = string_concat<Sym::name, Raw::name>();
+    static constexpr long long max = Sym::orbits * Raw::max;
 
     static long long get(Cube c)
     {
@@ -473,30 +480,20 @@ struct SymCompCoord {
 
 ///////////////////////////////////////////////////////////////////////////////
 
-using Co = RawCoord<pow3[NUM_CORNERS - 1], &Cube::get_co, &Cube::set_co>;
-using Eo = RawCoord<pow2[NUM_EDGES - 1], &Cube::get_eo, &Cube::set_eo>;
-using Csep = RawCoord<choose[8][4], &Cube::get_csep, &Cube::set_csep>;
-using Esep = RawCoord<choose[12][4] * choose[8][4], &Cube::get_esep,
+using Co = RawCoord<"co", pow3[NUM_CORNERS - 1], &Cube::get_co, &Cube::set_co>;
+using Eo = RawCoord<"eo", pow2[NUM_EDGES - 1], &Cube::get_eo, &Cube::set_eo>;
+using CSep = RawCoord<"csep", choose[8][4], &Cube::get_csep, &Cube::set_csep>;
+using ESep = RawCoord<"esep", choose[12][4] * choose[8][4], &Cube::get_esep,
         &Cube::set_esep>;
-using CP = RawCoord<fact[NUM_CORNERS], &Cube::get_cp, &Cube::set_cp>;
-using EP = RawCoord<fact[NUM_EDGES], &Cube::get_ep, &Cube::set_ep>;
+using CP = RawCoord<"cp", fact[NUM_CORNERS], &Cube::get_cp, &Cube::set_cp>;
+using EP = RawCoord<"ep", fact[NUM_EDGES], &Cube::get_ep, &Cube::set_ep>;
 
-using CoCsepSym = SymCoord<3393, CompCoord<Co, Csep>, 48>;
-using H48H0 = SymCompCoord<CoCsepSym, Esep>;
-using H48H11 = SymCompCoord<CoCsepSym, CompCoord<Eo, Esep>>;
+using CoCsepSym = SymCoord<3393, CompCoord<Co, CSep>, 48>;
+using H48H0 = SymCompCoord<CoCsepSym, ESep>;
+using H48H11 = SymCompCoord<CoCsepSym, CompCoord<Eo, ESep>>;
 
 using CPSym = SymCoord<654, CP, 96>;
 using CPEP = SymCompCoord<CPSym, EP>;
 
 using CpCoSym = SymCoordDedup<934778, CompCoord<CP, Co>, 96, 338>;
 using CpCo = SymCompCoord<CpCoSym, StubCoord>;
-
-// clang-format off
-template<> inline const char *coord_name<CoCsepSym::Raw> = "co_csep";
-template<> inline const char *coord_name<H48H0> = "h48h0";
-template<> inline const char *coord_name<H48H11> = "h48h11";
-template<> inline const char *coord_name<CP> = "cp";
-template<> inline const char *coord_name<CPEP> = "cp_ep";
-template<> inline const char *coord_name<CpCoSym> = "cp_co";
-template<> inline const char *coord_name<CpCo> = "cp_co";
-// clang-format on

@@ -380,7 +380,7 @@ public:
         Coord::Sym::init();
         FILE *fp;
         char filename[256];
-        sprintf(filename, "data/%sb%ds%d.bin", coord_name<Coord>, Base, Shift);
+        sprintf(filename, "data/%s-b%ds%d.bin", Coord::name, Base, Shift);
         // TODO this logic is used for both prune tables in sym coordinate, see
         // if there is a way to encapsulate it
         if (!NO_INPUT && (fp = fopen(filename, "rb"))) {

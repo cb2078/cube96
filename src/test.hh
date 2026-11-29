@@ -156,9 +156,9 @@ static void test(const char *name, void f())
 }
 
 template<CRawCoord Coord>
-static void test_coord(const char *name)
+static void test_coord()
 {
-    TEST(name, {
+    TEST(Coord::name, {
         int n = std::min(Coord::max, (long long)1e5);
         auto too_big = Coord::max == n;
         for (int i = 0; i < n; i++) {
@@ -173,7 +173,7 @@ static void test_coord(const char *name)
 template<CSymCompCoord Coord, int Base, int Shift = 0>
 static void test_solver()
 {
-    TEST(coord_name<Coord>, {
+    TEST(Coord::name, {
         Solver<Coord, Base, Shift> solver;
         for (int i = 0; i < LENGTH(scrambles); ++i) {
             move_t moves[256];
@@ -231,12 +231,12 @@ static void run_tests()
         }
     });
 
-    test_coord<Eo>("eo");
-    test_coord<Co>("co");
-    test_coord<Csep>("csep");
-    test_coord<Esep>("esep");
-    test_coord<CP>("cp");
-    test_coord<EP>("ep");
+    test_coord<Eo>();
+    test_coord<Co>();
+    test_coord<CSep>();
+    test_coord<ESep>();
+    test_coord<CP>();
+    test_coord<EP>();
 
     // TODO tests for sym coords
 
