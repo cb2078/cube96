@@ -6,6 +6,8 @@
 
 #define LOW_BITS 0x0706050403020100
 #define HIGH_BITS 0x0f0e0d0c0b0a0908
+#define LOW_MASK 0x0f0f0f0f0f0f0f0f
+#define HIGH_MASK 0xf0f0f0f0f0f0f0f0
 
 // clang-format off
 #define ORIENT_CARRY _mm256_set_epi64x(0x3030303030303030, 0x3030303030303030, 0x2020202020202020, 0x2020202020202020)
@@ -32,30 +34,38 @@ static const char *cubie_str[] = {
 class Cube {
     __m256i v;
 
+    void set_bits(__m256i x, __m256i m)
+    {
+        v = _mm256_and_si256(v, m);
+        v = _mm256_or_si256(v, x);
+    }
+
     void set_co_bits(long long a)
     {
-        __m256i x;
-        x = _mm256_set_epi64x(0, a, 0, 0);
-        v = _mm256_or_si256(v, x);
+        __m256i x = _mm256_set_epi64x(0, a, 0, 0);
+        __m256i m = _mm256_set_epi64x(-1, LOW_MASK, -1, -1);
+        set_bits(x, m);
     }
 
     void set_cp_bits(long long a)
     {
-        v = _mm256_insert_epi64(v, a, 2);
+        __m256i x = _mm256_set_epi64x(0, a, 0, 0);
+        __m256i m = _mm256_set_epi64x(-1, HIGH_MASK, -1, -1);
+        set_bits(x, m);
     }
 
     void set_eo_bits(long long b, long long a)
     {
-        __m256i x;
-        x = _mm256_set_epi64x(0, 0, b, a);
-        v = _mm256_or_si256(v, x);
+        __m256i x = _mm256_set_epi64x(0, 0, b, a);
+        __m256i m = _mm256_set_epi64x(-1, -1, LOW_MASK, LOW_MASK);
+        set_bits(x, m);
     }
 
     void set_ep_bits(long long b, long long a)
     {
-        __m128i x;
-        x = _mm_set_epi64x(b, a);
-        v = _mm256_inserti128_si256(v, x, 0);
+        __m256i x = _mm256_set_epi64x(0, 0, b, a);
+        __m256i m = _mm256_set_epi64x(-1, -1, HIGH_MASK, HIGH_MASK);
+        set_bits(x, m);
     }
 
     static unsigned long long set_perm(

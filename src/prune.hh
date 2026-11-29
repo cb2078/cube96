@@ -283,6 +283,8 @@ class PruneTable : private Table {
                         if (get_ext(i) != 3)
                             set_ext(i, 0);
             }
+            // TODO find a way of doing the backsearch with antisymmetric
+            // coordiantes
             auto backsearch = Coord::Sym::num_syms == NUM_SYMS && depth >= Base
                     && 2 * count > max;
             for (long long i = 0; i < max; i++) {

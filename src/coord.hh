@@ -66,21 +66,23 @@ struct CompCoord;
 template<CRawCoord Raw>
 struct CompCoord<Raw> : Raw { };
 
-template<CRawCoord Head, CRawCoord... Tails>
-struct CompCoord<Head, Tails...> {
+template<CRawCoord _Head, CRawCoord... Tails>
+struct CompCoord<_Head, Tails...> {
+    using Head = _Head;
     using Tail = CompCoord<Tails...>;
+
     static constexpr auto type = CoordType::RAW;
     static constexpr auto max = Head::max * Tail::max;
 
     static long long get(Cube c)
     {
-        return Tail::get(c) * Head::max + Head::get(c);
+        return Head::get(c) * Tail::max + Tail::get(c);
     }
 
     static void set(Cube &c, long long r)
     {
-        Tail::set(c, r / Head::max);
-        Head::set(c, r % Head::max);
+        Head::set(c, r / Tail::max);
+        Tail::set(c, r % Tail::max);
     }
 };
 
@@ -140,6 +142,7 @@ struct StabiliserRange {
 
 template<int _orbits, CRawCoord _Raw, int _num_syms>
 struct SymCoord {
+    // NOTE this wont be needed when each coord gets a name
     using Raw = _Raw;
 
     static constexpr auto type = CoordType::SYM;
@@ -289,12 +292,8 @@ private:
     }
 };
 
-template<int _orbits, CRawCoord _Head, CRawCoord _Tail, int _num_syms,
-        int unique_entry_rows>
+template<int _orbits, CRawCoord Comp, int _num_syms, int unique_entry_rows>
 struct SymCoordDedup {
-    using Head = _Head;
-    using Tail = _Tail;
-
     static constexpr auto type = CoordType::SYM;
     static constexpr auto max = _orbits;
     static constexpr auto orbits = _orbits;
@@ -308,9 +307,7 @@ struct SymCoordDedup {
 
     static void set(Cube &c, long long r)
     {
-        // NOTE the order of this depends on what is the head / tail
-        Head::set(c, to_rep[r].head);
-        Tail::set(c, to_rep[r].tail);
+        Comp::set(c, to_rep[r]);
     }
 
     static int canon_sym(Cube c)
@@ -345,16 +342,16 @@ struct SymCoordDedup {
         char filename[256];
         sprintf(filename, "data/%s.sym.bin", coord_name<SymCoordDedup>);
         if (!NO_INPUT && (fp = fopen(filename, "rb"))) {
-            fread(index, sizeof(*index), Head::max, fp);
+            fread(index, sizeof(*index), Comp::Head::max, fp);
             fread(entry_table[0].data(), sizeof(Entry),
-                    unique_entry_rows * Tail::max, fp);
+                    unique_entry_rows * Comp::Tail::max, fp);
             fread(to_rep, sizeof(*to_rep), orbits, fp);
             LOG("read '%s'\n", filename);
         } else if ((fp = fopen(filename, "wb"))) {
             fill();
-            fwrite(index, sizeof(*index), Head::max, fp);
+            fwrite(index, sizeof(*index), Comp::Head::max, fp);
             fwrite(entry_table[0].data(), sizeof(Entry),
-                    unique_entry_rows * Tail::max, fp);
+                    unique_entry_rows * Comp::Tail::max, fp);
             fwrite(to_rep, sizeof(*to_rep), orbits, fp);
             LOG("wrote '%s'\n", filename);
         } else
@@ -368,41 +365,38 @@ private:
         T base : std::bit_width((unsigned)orbits);
         T row : std::bit_width((unsigned)unique_entry_rows);
         T sym : std::bit_width((unsigned)num_syms);
-    } index[Head::max];
+    } index[Comp::Head::max];
     static_assert(sizeof(Idx) == sizeof(typename Idx::T));
 
     struct Entry {
         using T = uint32_t;
-        T offset : std::bit_width((unsigned)Tail::max);
+        T offset : std::bit_width((unsigned)Comp::Tail::max);
         T sym : std::bit_width((unsigned)num_syms);
         bool operator==(const Entry &) const = default;
     };
     static_assert(sizeof(Entry) == sizeof(typename Entry::T));
-    using EntryRow = std::array<Entry, Tail::max>;
+    using EntryRow = std::array<Entry, Comp::Tail::max>;
     static inline EntryRow *entry_table = nullptr;
 
-    // TODO use a composite coordinate for the head and tail
-    static inline struct ToRep {
-        uint16_t head;
-        uint16_t tail;
-    } *to_rep = nullptr;
+    static inline uint32_t *to_rep = nullptr;
 
     static std::tuple<Idx &, int, Entry &> info(Cube c)
     {
-        auto &idx = index[Head::get(c)];
+        auto &idx = index[Comp::Head::get(c)];
         int s = idx.sym;
-        auto &entry = entry_table[idx.row][Tail::get(c.sym(s))];
+        auto &entry = entry_table[idx.row][Comp::Tail::get(c.sym(s))];
         return { idx, s, entry };
     }
 
     static void fill()
     {
         int base = 0, rows = 0;
-        for (int i = 0; i < Head::max; i++) {
+        for (int64_t i = 0; i < Comp::Head::max; i++) {
             // find the representitive of the head coordinate
             Cube c;
-            Head::set(c, i);
-            auto [c_c, s_c, i_c] = c.canonicalise_coord(num_syms, Head::get);
+            Comp::Head::set(c, i);
+            auto [c_c, s_c, i_c]
+                    = c.canonicalise_coord(num_syms, Comp::Head::get);
             auto &idx = index[i];
             idx.sym = s_c;
             // if our coordintae is not equal to its representitive, use its
@@ -411,7 +405,7 @@ private:
                 idx.base = index[i_c].base;
                 idx.row = index[i_c].row;
                 // TODO message in print_completion
-                print_completion(i, Head::max);
+                print_completion(i, Comp::Head::max);
                 continue;
             }
             // otherwise set the base to a new coordinate and fill the offsets
@@ -419,25 +413,20 @@ private:
             idx.base = base;
             EntryRow row;
             int offset = 0;
-            for (int j = 0; j < Tail::max; j++) {
+            for (int64_t j = 0; j < Comp::Tail::max; j++) {
                 // find the representive of the tail coordinate
-                Cube c;
-                Head::set(c, i);
-                Tail::set(c, j);
-                auto [c_c, s_c, i_c]
-                        = c.canonicalise_coord(num_syms, [](Cube c) {
-                              // canonicalise by the head and then the tail
-                              return Head::get(c) * Tail::max + Tail::get(c);
-                          });
+                Comp::Tail::set(c, j);
+                auto [c_c, s_c, k_c]
+                        = c.canonicalise_coord(num_syms, Comp::get);
                 row[j].sym = s_c;
-                int j_c = Tail::get(c_c);
+                int64_t j_c = Comp::Tail::get(c_c);
                 // if the tail coordinate is not equal to its representive, use
                 // its representitives offset
                 if (j_c < j)
                     row[j].offset = row[j_c].offset;
                 // otherwise increment the current offset
                 else {
-                    to_rep[base + offset] = { (uint16_t)i, (uint16_t)j };
+                    to_rep[base + offset] = Comp::get(c);
                     row[j].offset = offset++;
                 }
             }
@@ -452,7 +441,7 @@ private:
                 rows++;
             }
             idx.row = row_id - entry_table;
-            print_completion(i, Head::max);
+            print_completion(i, Comp::Head::max);
         }
         clear_stderr();
         LOG("%s orbits=%d rows=%d\n", coord_name<SymCoordDedup>, base, rows);
@@ -499,7 +488,7 @@ using H48H11 = SymCompCoord<CoCsepSym, CompCoord<Eo, Esep>>;
 using CPSym = SymCoord<654, CP, 96>;
 using CPEP = SymCompCoord<CPSym, EP>;
 
-using CpCoSym = SymCoordDedup<934778, CP, Co, 96, 338>;
+using CpCoSym = SymCoordDedup<934778, CompCoord<CP, Co>, 96, 338>;
 using CpCo = SymCompCoord<CpCoSym, StubCoord>;
 
 // clang-format off
