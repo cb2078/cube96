@@ -103,9 +103,9 @@ public:
     virtual long long table_bytes() const = 0;
 };
 
-template<CSymCompCoord Coord, int Base, int Shift = 0>
+template<CSymCompCoord Coord, int Base>
 class Solver : public SolverBase {
-    using Prune = PruneTable<Coord, Base, Shift>;
+    using Prune = PruneTable<Coord, Base>;
     Prune prune;
 
     // minimum number of nodes explored per queue entry before it's worth
@@ -129,6 +129,14 @@ class Solver : public SolverBase {
         }
         return t;
     }();
+
+    static bool is_in_H(Cube c)
+    {
+        if constexpr (CPartialCoord<Coord>)
+            return !Coord::Full::get(c);
+        else
+            return !Coord::get(c);
+    }
 
     int search_48(move_t *moves, Cube c, Cube d, int move, int target,
             long long &nodes, float &bound_score)
@@ -230,9 +238,8 @@ class Solver : public SolverBase {
                     child.in_H = twin.in_H;
                     continue;
                 }
-                long long k = Coord::get(child.inverse.cube);
-                child.in_H = !k;
-                child.inverse.i = k >> Shift;
+                child.inverse.i = Coord::get(child.inverse.cube);
+                child.in_H = is_in_H(child.inverse.cube);
                 prune.prefetch(child.inverse.i);
             }
             // lookup inverse; prefetch normal
@@ -253,7 +260,7 @@ class Solver : public SolverBase {
                         return h;
                     continue;
                 }
-                child.normal.i = Prune::index(child.normal.cube);
+                child.normal.i = Coord::get(child.normal.cube);
                 prune.prefetch(child.normal.i);
             }
             // lookup normal
@@ -304,9 +311,9 @@ class Solver : public SolverBase {
             return h;
         };
         long long k = Coord::get(c);
-        int h_inv = prune.lookup(Prune::index(d));
-        int h = std::max(prune.lookup(k >> Shift), h_inv);
-        h = dfs(c, d, move, target, h, h_inv, !k);
+        int h_inv = prune.lookup(Coord::get(d));
+        int h = std::max(prune.lookup(k), h_inv);
+        h = dfs(c, d, move, target, h, h_inv, is_in_H(c));
         return h ? extra : 0;
     }
 
@@ -370,7 +377,7 @@ class Solver : public SolverBase {
             for (Child &child : children) {
                 if (child.skip)
                     continue;
-                child.i = Prune::index(child.cube);
+                child.i = Coord::get(child.cube);
                 prune.prefetch(child.i);
             }
             for (Child &child : children) {
@@ -416,7 +423,7 @@ class Solver : public SolverBase {
                 set_extra(h - remaining);
             return h;
         };
-        int h = prune.lookup(Prune::index(c));
+        int h = prune.lookup(Coord::get(c));
         h = dfs(c, move, target, h);
         return h ? extra : 0;
     }

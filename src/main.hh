@@ -106,6 +106,24 @@ constexpr const char *string_concat()
     return string_concat<s, (const char *)t>();
 }
 
+template<const char *s, int v>
+constexpr const char *string_concat()
+{
+    static constexpr auto buf = [] {
+        std::array<char, 256> a { };
+        a[0] = 's';
+        std::size_t i = 1, j = 1;
+        auto x = v;
+        do
+            a[i++] = '0' + x % 10;
+        while (x /= 10, x);
+        for (i--; j < i; j++, i--)
+            std::swap(a[i], a[j]);
+        return a;
+    }();
+    return string_concat<s, &buf[0]>();
+}
+
 static constexpr int parity(auto *a, int n)
 {
     int r = 0;

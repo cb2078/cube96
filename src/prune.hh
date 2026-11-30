@@ -135,9 +135,9 @@ public:
     }
 };
 
-template<CSymCompCoord Coord, int Base, int Shift>
+template<CSymCompCoord Coord, int Base>
 class PruneTable : private Table {
-    static constexpr long long max = Coord::max >> Shift;
+    static constexpr long long max = Coord::max;
     static constexpr auto max_depth = Base + 4;
 
     static constexpr int map_sides = Coord::Sym::num_syms == 48 ? 1 : 2;
@@ -218,13 +218,13 @@ class PruneTable : private Table {
             moves[map.index(i)] = move;
             count++;
         };
-        mark(Coord::get(Cube()), 0, EMPTY_MOVE);
+        mark(Coord::Full::get(Cube()), 0, EMPTY_MOVE);
         for (int depth = 1; depth <= map_depth; depth++)
             for (long long i = 0; i < map.capacity; i++) {
                 if (map.val(i) != depth - 1)
                     continue;
                 Cube c;
-                Coord::set(c, map.key(i));
+                Coord::Full::set(c, map.key(i));
                 // with 96 symmetries a position is reached both by moves and
                 // by premoves
                 for (int side = 0; side < map_sides; side++)
@@ -232,7 +232,7 @@ class PruneTable : private Table {
                         Cube d = side ? c.pre_move(m) : c.move(m);
                         for (int s : Coord::Sym::stabiliser(d)) {
                             Cube e = d.sym(s);
-                            long long k = Coord::get(e);
+                            long long k = Coord::Full::get(e);
                             // TODO contains function for map?
                             if (map.get(k) != map.val_mask)
                                 continue;
@@ -261,7 +261,7 @@ class PruneTable : private Table {
     {
         // store the depth%3 while generating the table up to Base; use 3 as the
         // unvisited value
-        static_assert(Shift == 0);
+        static_assert(!CPartialCoord<Coord>);
         long long count = 0;
         for (int depth = 0; depth < max_depth - 1; depth++) {
             auto val = [](int depth) {
@@ -331,7 +331,7 @@ class PruneTable : private Table {
                 int eqv_class = Coord::Sym::get(c);
                 mutexes[eqv_class].lock();
                 for (int s : Coord::Sym::stabiliser(c)) {
-                    long long i = index(c.sym(s));
+                    long long i = Coord::get(c.sym(s));
                     int v = std::max(depth - Base, 0);
                     if (get_ext(i) > v)
                         set_ext(i, v);
@@ -339,7 +339,7 @@ class PruneTable : private Table {
                 }
                 mutexes[eqv_class].unlock();
                 // prune children
-                if (auto v = map.get(Coord::get(c)); depth < map_depth
+                if (auto v = map.get(Coord::Full::get(c)); depth < map_depth
                         || depth >= Base + 2 || v != map.val_mask && depth > v)
                     return;
                 // search children
@@ -352,7 +352,7 @@ class PruneTable : private Table {
                     i += gpool->length) {
                 if (map.val(i) != map.val_mask) {
                     Cube c;
-                    Coord::set(c, map.key(i));
+                    Coord::Full::set(c, map.key(i));
                     int move = moves[i], depth = map.val(i);
                     if (Coord::Sym::num_syms == 48 && depth > 0
                             && move_side(move) > 0) {
@@ -380,14 +380,14 @@ public:
         Coord::Sym::init();
         FILE *fp;
         char filename[256];
-        sprintf(filename, "data/%s-b%ds%d.bin", Coord::name, Base, Shift);
+        sprintf(filename, "data/%s-b%d.bin", Coord::name, Base);
         // TODO this logic is used for both prune tables in sym coordinate, see
         // if there is a way to encapsulate it
         if (!NO_INPUT && (fp = fopen(filename, "rb"))) {
             read(fp);
             LOG("read '%s'\n", filename);
         } else if ((fp = fopen(filename, "wb"))) {
-            if constexpr (Shift == 0)
+            if constexpr (!CPartialCoord<Coord>)
                 fill_bfs();
             else
                 fill_dfs();
@@ -401,11 +401,6 @@ public:
     long long table_bytes() const
     {
         return size;
-    }
-
-    static long long index(Cube c)
-    {
-        return Coord::get(c) >> Shift;
     }
 
     void prefetch(long long i) const

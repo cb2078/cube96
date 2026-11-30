@@ -28,6 +28,9 @@ concept CSymCoord = CCoord<T> && T::type == CoordType::SYM;
 template<typename T>
 concept CSymCompCoord = CCoord<T> && T::type == CoordType::SYM_COMP;
 
+template<typename T>
+concept CPartialCoord = CSymCompCoord<T> && requires { typename T::Full; };
+
 struct StubCoord {
     static constexpr auto type = CoordType::RAW;
     static constexpr const char *name = [] {
@@ -475,6 +478,27 @@ struct SymCompCoord {
     {
         Sym::set(c, r / Raw::max);
         Raw::set(c, r % Raw::max);
+    }
+};
+
+template<CSymCompCoord _Full, int _shift>
+struct ShiftCoord {
+    using Full = _Full;
+    using Sym = Full::Sym;
+
+    static constexpr int shift = _shift;
+    static constexpr auto type = CoordType::SYM_COMP;
+    static constexpr const char *name = string_concat<Full::name, shift>();
+    static constexpr long long max = Full::max >> shift;
+
+    static long long get(Cube c)
+    {
+        return Full::get(c) >> shift;
+    }
+
+    static void set(Cube &c, long long r)
+    {
+        Full::set(c, r << shift);
     }
 };
 

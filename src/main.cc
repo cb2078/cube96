@@ -136,31 +136,31 @@ int main(int argc, char **argv)
     auto make_solver = [&]() -> std::unique_ptr<SolverBase> {
         switch (variant) {
             case 0:
-                return std::make_unique<Solver<H48H0, 8, 0>>();
+                return std::make_unique<Solver<H48H0, 8>>();
             case 1:
-                return std::make_unique<Solver<H48H11, 8, 10>>();
+                return std::make_unique<Solver<ShiftCoord<H48H11, 10>, 8>>();
             case 2:
-                return std::make_unique<Solver<H48H11, 8, 9>>();
+                return std::make_unique<Solver<ShiftCoord<H48H11, 9>, 8>>();
             case 3:
-                return std::make_unique<Solver<H48H11, 8, 8>>();
+                return std::make_unique<Solver<ShiftCoord<H48H11, 8>, 8>>();
             case 4:
-                return std::make_unique<Solver<H48H11, 9, 7>>();
+                return std::make_unique<Solver<ShiftCoord<H48H11, 7>, 9>>();
             case 5:
-                return std::make_unique<Solver<H48H11, 9, 6>>();
+                return std::make_unique<Solver<ShiftCoord<H48H11, 6>, 9>>();
             case 6:
-                return std::make_unique<Solver<H48H11, 9, 5>>();
+                return std::make_unique<Solver<ShiftCoord<H48H11, 5>, 9>>();
             case 7:
-                return std::make_unique<Solver<H48H11, 9, 4>>();
+                return std::make_unique<Solver<ShiftCoord<H48H11, 4>, 9>>();
             case 8:
-                return std::make_unique<Solver<H48H11, 10, 3>>();
+                return std::make_unique<Solver<ShiftCoord<H48H11, 3>, 10>>();
             case 9:
-                return std::make_unique<Solver<H48H11, 10, 2>>();
+                return std::make_unique<Solver<ShiftCoord<H48H11, 2>, 10>>();
             case 10:
-                return std::make_unique<Solver<H48H11, 10, 1>>();
+                return std::make_unique<Solver<ShiftCoord<H48H11, 1>, 10>>();
             case 11:
-                return std::make_unique<Solver<H48H11, 10, 0>>();
+                return std::make_unique<Solver<H48H11, 10>>();
             case 14:
-                return std::make_unique<Solver<CpCo, 7, 0>>();
+                return std::make_unique<Solver<CpCo, 7>>();
             default:
                 std::unreachable();
         }

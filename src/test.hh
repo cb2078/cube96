@@ -170,11 +170,11 @@ static void test_coord()
     });
 }
 
-template<CSymCompCoord Coord, int Base, int Shift = 0>
+template<CSymCompCoord Coord, int Base>
 static void test_solver()
 {
     TEST(Coord::name, {
-        Solver<Coord, Base, Shift> solver;
+        Solver<Coord, Base> solver;
         for (int i = 0; i < LENGTH(scrambles); ++i) {
             move_t moves[256];
             int length;
@@ -240,9 +240,9 @@ static void run_tests()
 
     // TODO tests for sym coords
 
-    test_solver<H48H11, 8, 11 - 3>();
+    test_solver<ShiftCoord<H48H11, 8>, 8>();
     test_solver<H48H0, 8>();
-    test_solver<CpCo, 7, 0>();
+    test_solver<CpCo, 7>();
 
     fprintf(stderr, "all tests passed\n");
 }
