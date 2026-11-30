@@ -142,7 +142,7 @@ class PruneTable : private Table {
 
     static constexpr int map_sides = Coord::Sym::num_syms == 48 ? 1 : 2;
     static constexpr int map_capacity_log2
-            = Coord::Sym::num_syms == 48 ? 23 : 27;
+            = Coord::Sym::num_syms == 48 ? 23 : 25;
 
     // For a 2-but pruning table, a line of N bits, stores the pruning value of
     // (N-4)/2 coordinates in the form b+x, for some base b. The last 4 bits
@@ -235,6 +235,8 @@ class PruneTable : private Table {
                 for (int side = 0; side < map_sides; side++)
                     for (int m = 0; m < NUM_MOVES; m++) {
                         Cube d = side ? c.pre_move(m) : c.move(m);
+                        if (map.get(Coord::Full::get(d)) != map.val_mask)
+                            continue;
                         for (int s : Coord::Sym::stabiliser(d)) {
                             Cube e = d.sym(s);
                             long long k = Coord::Full::get(e);
@@ -319,17 +321,18 @@ class PruneTable : private Table {
         int map_depth = 6;
 #endif
         Map map(map_capacity_log2, map_depth);
-        move_t *moves = new move_t[map.capacity];
-        memset(moves, EMPTY_MOVE, sizeof(move_t) * map.capacity);
-        fill_map(map, moves, map_depth);
-        std::mutex mutexes[Coord::Sym::orbits];
+        std::vector<move_t> moves(map.capacity, EMPTY_MOVE);
+        fill_map(map, moves.data(), map_depth);
+        static constexpr int num_mutexes = 1 << 10;
+        std::array<std::mutex, num_mutexes> mutexes;
         std::atomic<int> start = 0;
         gpool->dispatch([&]() -> void {
             auto dfs = [&](this auto &&self, Cube c, int move,
                                int depth) -> void {
                 // visit the position
                 int eqv_class = Coord::Sym::get(c);
-                mutexes[eqv_class].lock();
+                auto &mutex = mutexes[eqv_class & (num_mutexes - 1)];
+                mutex.lock();
                 for (int s : Coord::Sym::stabiliser(c)) {
                     long long i = Coord::get(c.sym(s));
                     int v = std::max(depth - Base, 0);
@@ -337,7 +340,7 @@ class PruneTable : private Table {
                         set_ext(i, v);
                     set_min(i, depth);
                 }
-                mutexes[eqv_class].unlock();
+                mutex.unlock();
                 // prune children
                 if (auto v = map.get(Coord::Full::get(c)); depth < map_depth
                         || depth >= Base + 2 || v != map.val_mask && depth > v)
@@ -371,7 +374,6 @@ class PruneTable : private Table {
         clear_stderr();
         if (VERBOSE)
             log_dist();
-        delete[] moves;
     }
 
 public:

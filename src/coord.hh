@@ -94,15 +94,15 @@ struct CompCoord<_Head, Tails...> {
 };
 
 struct StabiliserRange {
-    unsigned long long mask;
+    uint64_t mask;
     bool antisymmetric;
 
     struct Iterator {
-        unsigned long long mask;
+        uint64_t mask;
         bool antisymmetric;
         int value;
 
-        Iterator(unsigned long long mask, bool antisymmetric) :
+        Iterator(uint64_t mask, bool antisymmetric) :
             mask(mask), antisymmetric(antisymmetric)
         {
             set_val();
@@ -147,6 +147,16 @@ struct StabiliserRange {
     }
 };
 
+static uint64_t conjugate_stabiliser_mask(uint64_t mask, int sym)
+{
+    uint64_t m = 0;
+    for (; mask; mask &= mask - 1) {
+        int s = std::countr_zero(mask);
+        m |= uint64_t(1) << sym_conjugate[s][inv_sym[sym]];
+    }
+    return m;
+}
+
 template<int _orbits, CRawCoord _Raw, int _num_syms>
 struct SymCoord {
     // NOTE this wont be needed when each coord gets a name
@@ -175,7 +185,9 @@ struct SymCoord {
 
     static StabiliserRange stabiliser(Cube c)
     {
-        return { stabilisers[Raw::get(c)], num_syms == 96 };
+        uint64_t mask = conjugate_stabiliser_mask(
+                stabilisers[get(c)], canon_sym(c) % NUM_SYMS);
+        return { mask, num_syms == 96 };
     }
 
     static void init()
@@ -189,18 +201,18 @@ struct SymCoord {
         sprintf(filename, "data/%s.sym.bin", name);
         info = (decltype(info))malloc(sizeof(*info) * Raw::max);
         to_rep = (decltype(to_rep))malloc(sizeof(*to_rep) * orbits);
-        stabilisers = (decltype(stabilisers))malloc(
-                sizeof(*stabilisers) * Raw::max);
+        stabilisers
+                = (decltype(stabilisers))malloc(sizeof(*stabilisers) * orbits);
         if (!NO_INPUT && (fp = fopen(filename, "rb"))) {
             fread(info, sizeof(*info), Raw::max, fp);
             fread(to_rep, sizeof(int), orbits, fp);
-            fread(stabilisers, sizeof(*stabilisers), Raw::max, fp);
+            fread(stabilisers, sizeof(*stabilisers), orbits, fp);
             LOG("read '%s'\n", filename);
         } else if ((fp = fopen(filename, "wb"))) {
             fill_sym_table();
             fwrite(info, sizeof(*info), Raw::max, fp);
             fwrite(to_rep, sizeof(int), orbits, fp);
-            fwrite(stabilisers, sizeof(*stabilisers), Raw::max, fp);
+            fwrite(stabilisers, sizeof(*stabilisers), orbits, fp);
             LOG("wrote '%s'\n", filename);
         } else
             ERROR("couldn't write '%s'\n", filename);
@@ -218,7 +230,7 @@ private:
     } *info = nullptr;
     static_assert(sizeof(*info) == sizeof(typename SymInfo::T));
     static inline int *to_rep = nullptr;
-    static inline unsigned long long *stabilisers = nullptr;
+    static inline uint64_t *stabilisers = nullptr;
 
     static void fill_sym_table()
     {
@@ -231,7 +243,6 @@ private:
 
     static void fill_sym_table_bfs()
     {
-        memset(stabilisers, 0x00, sizeof(*stabilisers) * Raw::max);
         memset(info, 0xff, sizeof(*info) * Raw::max);
         int eqv_class = 0;
         std::queue<std::tuple<long long, int>> q;
@@ -244,21 +255,18 @@ private:
                 continue;
             Cube c;
             Raw::set(c, i);
-            for (int s = 0; s < num_syms; s++)
-                stabilisers[i] |= (long long)(i == Raw::get(c.sym(s))) << s;
+            uint64_t stabiliser_mask = 0;
             for (int s = 0; s < num_syms; s++) {
                 int j = Raw::get(c.sym(s));
+                if (i == j)
+                    stabiliser_mask |= uint64_t(1) << s % NUM_SYMS;
                 if (s != 0 && i == j)
                     continue;
-                for (unsigned long long mask = stabilisers[i]; mask;
-                        mask &= mask - 1) {
-                    int t = std::countr_zero(mask);
-                    stabilisers[j] |= 1ll << sym_conjugate[t][s];
-                }
                 info[j].eqv_class = eqv_class;
                 info[j].canon_sym = inv_sym[s];
                 info[j].depth = depth;
             }
+            stabilisers[eqv_class] = stabiliser_mask;
             print_completion(eqv_class, orbits);
             to_rep[eqv_class++] = i;
             for (int m = 0; m < NUM_MOVES; m++)
@@ -271,27 +279,28 @@ private:
 
     static void fill_sym_table_scan()
     {
-        memset(stabilisers, 0x00, sizeof(*stabilisers) * Raw::max);
         memset(info, 0xff, sizeof(*info) * Raw::max);
         int eqv_class = 0;
         for (long long i = 0; i < Raw::max; i++) {
-            bool skip = std::bit_cast<typename SymInfo::T>(info[i])
-                    != static_cast<typename SymInfo::T>(-1);
+            if (std::bit_cast<typename SymInfo::T>(info[i])
+                    == static_cast<typename SymInfo::T>(-1))
+                continue;
             Cube c;
             Raw::set(c, i);
+            uint64_t stabiliser_mask = 0;
             for (int s = 0; s < num_syms; s++) {
                 int j = Raw::get(c.sym(s));
                 if (i == j)
-                    stabilisers[i] |= 1ll << s % NUM_SYMS;
-                if (!skip && (s == 0 || i != j)) {
+                    stabiliser_mask |= uint64_t(1) << s % NUM_SYMS;
+                if (s == 0 || i != j) {
                     info[j].eqv_class = eqv_class;
                     info[j].canon_sym = inv_sym[s];
                     // TODO find a way to set the depth
                     info[j].depth = 0;
                 }
             }
-            if (!skip)
-                to_rep[eqv_class++] = i;
+            stabilisers[eqv_class] = stabiliser_mask;
+            to_rep[eqv_class++] = i;
             print_completion(i, Raw::max);
         }
         clear_stderr();
@@ -330,11 +339,8 @@ struct SymCoordDedup {
 
     static StabiliserRange stabiliser(Cube c)
     {
-        long long r = get(c);
-        unsigned long long mask = 0;
-        for (int s = 0; s < NUM_SYMS; s++)
-            if (get(c.sym(s)) == r)
-                mask |= 1ull << s;
+        uint64_t mask = conjugate_stabiliser_mask(
+                stabilisers[get(c)], canon_sym(c) % NUM_SYMS);
         return { mask, num_syms == 96 };
     }
 
@@ -347,6 +353,8 @@ struct SymCoordDedup {
         entry_table = (decltype(entry_table))malloc(
                 sizeof(*entry_table) * unique_entry_rows);
         to_rep = (decltype(to_rep))malloc(sizeof(*to_rep) * orbits);
+        stabilisers
+                = (decltype(stabilisers))malloc(sizeof(*stabilisers) * orbits);
         FILE *fp;
         char filename[256];
         sprintf(filename, "data/%s.sym.bin", name);
@@ -355,6 +363,7 @@ struct SymCoordDedup {
             fread(entry_table[0].data(), sizeof(Entry),
                     unique_entry_rows * Comp::Tail::max, fp);
             fread(to_rep, sizeof(*to_rep), orbits, fp);
+            fread(stabilisers, sizeof(*stabilisers), orbits, fp);
             LOG("read '%s'\n", filename);
         } else if ((fp = fopen(filename, "wb"))) {
             fill();
@@ -362,6 +371,7 @@ struct SymCoordDedup {
             fwrite(entry_table[0].data(), sizeof(Entry),
                     unique_entry_rows * Comp::Tail::max, fp);
             fwrite(to_rep, sizeof(*to_rep), orbits, fp);
+            fwrite(stabilisers, sizeof(*stabilisers), orbits, fp);
             LOG("wrote '%s'\n", filename);
         } else
             ERROR("couldn't write '%s'\n", filename);
@@ -388,6 +398,7 @@ private:
     static inline EntryRow *entry_table = nullptr;
 
     static inline uint32_t *to_rep = nullptr;
+    static inline uint64_t *stabilisers = nullptr;
 
     static std::tuple<Idx &, int, Entry &> info(Cube c)
     {
@@ -435,7 +446,13 @@ private:
                     row[j].offset = row[j_c].offset;
                 // otherwise increment the current offset
                 else {
-                    to_rep[base + offset] = Comp::get(c);
+                    int64_t r = Comp::get(c);
+                    uint64_t mask = 0;
+                    for (int s = 0; s < NUM_SYMS; s++)
+                        if (Comp::get(c.sym(s)) == r)
+                            mask |= uint64_t(1) << s;
+                    stabilisers[base + offset] = mask;
+                    to_rep[base + offset] = r;
                     row[j].offset = offset++;
                 }
             }
