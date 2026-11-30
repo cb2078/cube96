@@ -221,6 +221,11 @@ class PruneTable : private Table {
         mark(Coord::Full::get(Cube()), 0, EMPTY_MOVE);
         for (int depth = 1; depth <= map_depth; depth++)
             for (long long i = 0; i < map.capacity; i++) {
+                if ((i + map.capacity * (depth - 1))
+                                % (max_depth * map.capacity / 1000)
+                        == 0)
+                    fprintf(stderr, "\rdepth=%d load=%.1f%% mem=%.1fMB", depth,
+                            100.0 * count / map.capacity, 8.0 * count / 1e6);
                 if (map.val(i) != depth - 1)
                     continue;
                 Cube c;
@@ -248,11 +253,6 @@ class PruneTable : private Table {
                             mark(k, depth, sym_moves[sym][move]);
                         }
                     }
-                if ((i + map.capacity * (depth - 1))
-                                % (max_depth * map.capacity / 1000)
-                        == 0)
-                    fprintf(stderr, "\rdepth=%d load=%.1f%% mem=%.1fMB", depth,
-                            100.0 * count / map.capacity, 8.0 * count / 1e6);
             }
         clear_stderr();
     }
