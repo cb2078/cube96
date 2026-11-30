@@ -159,8 +159,13 @@ int main(int argc, char **argv)
                 return std::make_unique<Solver<ShiftCoord<H48H11, 1>, 10>>();
             case 11:
                 return std::make_unique<Solver<H48H11, 10>>();
+            case 12:
+                return std::make_unique<Solver<CoCsepSymEo, 7>>();
+            case 13:
+                // NOTE this should might be better with base=9
+                return std::make_unique<Solver<CoCpSymEo, 8>>();
             case 14:
-                return std::make_unique<Solver<CpCo, 7>>();
+                return std::make_unique<Solver<CoCp, 7>>();
             default:
                 std::unreachable();
         }

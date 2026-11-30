@@ -235,14 +235,16 @@ static void run_tests()
     test_coord<Co>();
     test_coord<CSep>();
     test_coord<ESep>();
-    test_coord<CP>();
-    test_coord<EP>();
+    test_coord<Cp>();
+    test_coord<Ep>();
 
     // TODO tests for sym coords
 
     test_solver<ShiftCoord<H48H11, 8>, 8>();
     test_solver<H48H0, 8>();
-    test_solver<CpCo, 7>();
+    test_solver<CoCsepSymEo, 7>();
+    test_solver<CoCpSymEo, 8>();
+    test_solver<CoCp, 7>();
 
     fprintf(stderr, "all tests passed\n");
 }

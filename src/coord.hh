@@ -519,6 +519,11 @@ struct ShiftCoord {
     }
 };
 
+template<CSymCompCoord _Full, CSymCompCoord Coord>
+struct PartialCoord : Coord {
+    using Full = _Full;
+};
+
 ///////////////////////////////////////////////////////////////////////////////
 
 using Co = RawCoord<"co", pow3[NUM_CORNERS - 1], &Cube::get_co, &Cube::set_co>;
@@ -526,15 +531,17 @@ using Eo = RawCoord<"eo", pow2[NUM_EDGES - 1], &Cube::get_eo, &Cube::set_eo>;
 using CSep = RawCoord<"csep", choose[8][4], &Cube::get_csep, &Cube::set_csep>;
 using ESep = RawCoord<"esep", choose[12][4] * choose[8][4], &Cube::get_esep,
         &Cube::set_esep>;
-using CP = RawCoord<"cp", fact[NUM_CORNERS], &Cube::get_cp, &Cube::set_cp>;
-using EP = RawCoord<"ep", fact[NUM_EDGES], &Cube::get_ep, &Cube::set_ep>;
+using Cp = RawCoord<"cp", fact[NUM_CORNERS], &Cube::get_cp, &Cube::set_cp>;
+using Ep = RawCoord<"ep", fact[NUM_EDGES], &Cube::get_ep, &Cube::set_ep>;
 
 using CoCsepSym = SymCoord<3393, CompCoord<Co, CSep>, 48>;
+using EoEsep = CompCoord<Eo, ESep>;
 using H48H0 = SymCompCoord<CoCsepSym, ESep>;
-using H48H11 = SymCompCoord<CoCsepSym, CompCoord<Eo, ESep>>;
+using H48H11 = SymCompCoord<CoCsepSym, EoEsep>;
 
-using CPSym = SymCoord<654, CP, 96>;
-using CPEP = SymCompCoord<CPSym, EP>;
+using CoCpSym = SymCoordDedup<934778, CompCoord<Cp, Co>, 96, 338>;
+using CoCp = SymCompCoord<CoCpSym, StubCoord>;
 
-using CpCoSym = SymCoordDedup<934778, CompCoord<CP, Co>, 96, 338>;
-using CpCo = SymCompCoord<CpCoSym, StubCoord>;
+using CoCsepSymEo = PartialCoord<H48H11, SymCompCoord<CoCsepSym, Eo>>;
+using CoCpSymEoEp = SymCompCoord<CoCpSym, CompCoord<Eo, Ep>>;
+using CoCpSymEo = PartialCoord<CoCpSymEoEp, SymCompCoord<CoCpSym, Eo>>;
